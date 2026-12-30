@@ -85,6 +85,9 @@ public class MainChatViewModel : INotifyPropertyChanged
 
     public ICommand SendMessageCommand { get; }
 
+    /// <summary>Expose chat service for direct use from MainActivity.</summary>
+    public IGeminiService GetChatService() => _geminiService;
+
     public MainChatViewModel(
         IMessageProcessor messageProcessor,
         IGeminiService geminiService,

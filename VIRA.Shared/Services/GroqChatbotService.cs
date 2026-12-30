@@ -11,7 +11,13 @@ public class GroqChatbotService : IGeminiService
     private readonly NewsApiService _newsService;
     private string _apiKey = string.Empty;
     private const string BaseUrl = "https://api.groq.com/openai/v1/chat/completions";
-    private const string DefaultModel = "llama-3.3-70b-versatile";
+    private static readonly string[] CandidateModels = new[]
+    {
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        "qwen/qwen3.8-27b"
+    };
+    private string _currentModel = "openai/gpt-oss-20b";
 
     public GroqChatbotService(HttpClient httpClient)
     {
@@ -35,6 +41,12 @@ public class GroqChatbotService : IGeminiService
         _apiKey = apiKey;
     }
 
+    public void SetModel(string model)
+    {
+        if (!string.IsNullOrWhiteSpace(model))
+            _currentModel = model;
+    }
+
     public async Task<bool> TestConnectionAsync()
     {
         if (string.IsNullOrEmpty(_apiKey))
@@ -55,8 +67,6 @@ public class GroqChatbotService : IGeminiService
     {
         #if __ANDROID__
         Android.Util.Log.Info("VIRA_Groq", $"SendMessageAsync called with message: {userMessage}");
-        #endif
-        #if __ANDROID__
         Android.Util.Log.Info("VIRA_Groq", $"📋 Current API Key: {_apiKey.Substring(0, Math.Min(10, _apiKey.Length))}... (length: {_apiKey.Length})");
         #endif
         
@@ -75,45 +85,74 @@ public class GroqChatbotService : IGeminiService
         var systemPrompt = GetSystemPrompt();
         var messages = BuildMessages(systemPrompt, conversationHistory, userMessage);
 
-        var requestBody = new
+        var modelsToTry = new List<string> { _currentModel };
+        foreach (var m in CandidateModels)
         {
-            model = DefaultModel,
-            messages,
-            temperature = 0.9,
-            max_tokens = 1024,
-            top_p = 0.95
-        };
+            if (!modelsToTry.Contains(m)) modelsToTry.Add(m);
+        }
 
-        _httpClient.DefaultRequestHeaders.Clear();
-        _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_apiKey}");
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"📡 Sending POST request to Groq API...");
-        #endif
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"   Model: {DefaultModel}");
-        #endif
-        
-        var response = await _httpClient.PostAsJsonAsync(BaseUrl, requestBody);
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"📥 Response status: {response.StatusCode}");
-        #endif
-        
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage? response = null;
+        string? successfulModel = null;
+        string lastError = "";
+
+        foreach (var model in modelsToTry)
         {
-            var error = await response.Content.ReadAsStringAsync();
+            var requestBody = new
+            {
+                model = model,
+                messages,
+                temperature = 0.7,
+                max_tokens = 500,
+                top_p = 0.95
+            };
+
             #if __ANDROID__
-            Android.Util.Log.Error("VIRA_Groq", $"❌ Groq API Error: {response.StatusCode}");
+            Android.Util.Log.Info("VIRA_Groq", $"📡 Sending POST request to Groq API with Model: {model}...");
             #endif
+
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, BaseUrl);
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _apiKey);
+                request.Content = JsonContent.Create(requestBody);
+
+                response = await _httpClient.SendAsync(request);
+                if (response.IsSuccessStatusCode)
+                {
+                    successfulModel = model;
+                    _currentModel = model;
+                    break;
+                }
+
+                lastError = await response.Content.ReadAsStringAsync();
+                #if __ANDROID__
+                Android.Util.Log.Warn("VIRA_Groq", $"Model {model} failed with HTTP {response.StatusCode}: {lastError}");
+                #endif
+
+                if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests || 
+                    response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                {
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                lastError = ex.Message;
+                #if __ANDROID__
+                Android.Util.Log.Error("VIRA_Groq", $"Exception requesting model {model}: {ex.Message}");
+                #endif
+            }
+        }
+        
+        if (response == null || !response.IsSuccessStatusCode)
+        {
             #if __ANDROID__
-            Android.Util.Log.Error("VIRA_Groq", $"❌ Error details: {error}");
+            Android.Util.Log.Error("VIRA_Groq", $"❌ All Groq models failed. Last status: {response?.StatusCode}, error: {lastError}");
             #endif
             
-            // Parse error for better user message
-            string userFriendlyError = "Maaf, terjadi kesalahan saat menghubungi Groq API.";
+            string userFriendlyError = "Maaf, terjadi kesalahan saat menghubungi Groq AI.";
             
-            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            if (response?.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
             {
                 userFriendlyError = "⚠️ Groq API Key Anda telah mencapai batas quota.\n\n" +
                     "💡 Solusi:\n" +
@@ -121,15 +160,7 @@ public class GroqChatbotService : IGeminiService
                     "2. Atau gunakan API Key lain di Settings\n\n" +
                     "Groq Free Tier: 30 requests/minute, 14,400 requests/day";
             }
-            else if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            {
-                userFriendlyError = "❌ Groq API Key tidak valid atau request error.\n\n" +
-                    "💡 Solusi:\n" +
-                    "1. Periksa API Key di Settings\n" +
-                    "2. Pastikan API Key format: gsk_...\n" +
-                    "3. Dapatkan API Key baru di https://console.groq.com/";
-            }
-            else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            else if (response?.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {
                 userFriendlyError = "🔒 Groq API Key tidak valid atau tidak memiliki akses.\n\n" +
                     "💡 Solusi:\n" +
@@ -137,8 +168,11 @@ public class GroqChatbotService : IGeminiService
                     "2. Pastikan API Key benar dan aktif\n" +
                     "3. Dapatkan API Key baru di https://console.groq.com/";
             }
+            else
+            {
+                userFriendlyError = $"Maaf, VIRA belum dapat terhubung ke AI. Silakan periksa koneksi internet atau kunci API di Settings. ({lastError})";
+            }
             
-            // Return error as chat message instead of throwing
             return new ChatMessage
             {
                 Role = ChatMessageRole.Assistant,

@@ -5,8 +5,13 @@ import Settings from "./pages/Settings";
 import OnboardingScreen from "./pages/OnboardingScreen";
 import AnalyticsScreen from "./pages/AnalyticsScreen";
 import QuickActionCustomizer from "./pages/QuickActionCustomizer";
+import SplashScreen from "./pages/SplashScreen";
 
 export const router = createBrowserRouter([
+  {
+    path: "/splash",
+    Component: SplashScreen,
+  },
   {
     path: "/",
     Component: MainChat,

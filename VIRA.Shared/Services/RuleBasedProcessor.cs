@@ -16,6 +16,13 @@ public class RuleBasedProcessor : IMessageProcessor
         _patternRegistry = patternRegistry;
     }
 
+    public RuleBasedProcessor(TaskManager taskManager, WeatherApiService? weatherService = null, NewsApiService? newsService = null)
+    {
+        var ws = weatherService ?? new WeatherApiService(new System.Net.Http.HttpClient());
+        var ns = newsService ?? new NewsApiService(new System.Net.Http.HttpClient());
+        _patternRegistry = new PatternRegistry(taskManager, ws, ns);
+    }
+
     /// <summary>
     /// Process a message using rule-based pattern matching
     /// </summary>
@@ -70,7 +77,7 @@ public class RuleBasedProcessor : IMessageProcessor
             );
         }
     }
-
+        public Task<ProcessingResult> ProcessAsync(string message, ConversationContext context) => ProcessMessageAsync(message, context);
     /// <summary>
     /// Check if the confidence score meets the threshold for rule-based processing
     /// </summary>

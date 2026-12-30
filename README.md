@@ -773,8 +773,6 @@ VIRA terinspirasi dari asisten AI modern seperti ChatGPT, Google Assistant, dan 
 
 <div align="center">
 
-**Made with ❤️ for Indonesia**
-
 **Status**: ✅ Production Ready | **Version**: 2.4.0 | **Build**: 100% Complete
 
 [Download APK](VIRA-Indonesian-TTS.apk) • [Documentation](README.md) • [Report Issue](https://github.com/yourusername/VIRA/issues)

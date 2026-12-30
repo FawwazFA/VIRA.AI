@@ -17,6 +17,9 @@ namespace VIRA.Shared.Views;
 // Plain class that builds UI - does NOT inherit from UserControl to avoid source generator
 public sealed class ViraChatView
 {
+    /// <summary>Dipicu saat tombol ⚙ ditekan; host (Frame/Window) yang memutuskan cara membuka pengaturan.</summary>
+    public event EventHandler? SettingsRequested;
+
     public MainChatViewModel? ViewModel { get; }
     private readonly IPreferencesService? _preferencesService;
     private ScrollViewer? _chatScrollViewer;
@@ -314,7 +317,7 @@ public sealed class ViraChatView
             Background = new SolidColorBrush(Colors.Transparent),
             Foreground = new SolidColorBrush(Colors.White)
         };
-        // settingsButton.Click += (s, e) => { /* TODO: Navigate to settings */ };
+        settingsButton.Click += (s, e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
         Grid.SetColumn(settingsButton, 3);
         header.Children.Add(settingsButton);
 

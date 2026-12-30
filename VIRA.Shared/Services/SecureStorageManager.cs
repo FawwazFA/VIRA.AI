@@ -100,6 +100,37 @@ public class SecureStorageManager : ISecureStorageManager
         return Task.CompletedTask;
     }
 
+    // ----- Async key/value helpers for unit tests -----
+    /// <summary>
+    /// Save a generic string value (used by unit tests)
+    /// </summary>
+    public Task SaveAsync(string key, string value)
+    {
+        if (key == null) throw new ArgumentNullException(nameof(key));
+        _storage[key] = value ?? throw new ArgumentNullException(nameof(value));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Retrieve a stored string value (used by unit tests)
+    /// </summary>
+    public Task<string?> GetAsync(string key)
+    {
+        if (key == null) throw new ArgumentNullException(nameof(key));
+        _storage.TryGetValue(key, out var val);
+        return Task.FromResult<string?>(val);
+    }
+
+    /// <summary>
+    /// Delete a stored key (used by unit tests)
+    /// </summary>
+    public Task DeleteAsync(string key)
+    {
+        if (key == null) throw new ArgumentNullException(nameof(key));
+        _storage.Remove(key);
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     /// Save AI configuration
     /// </summary>

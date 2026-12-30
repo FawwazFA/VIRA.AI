@@ -5,9 +5,13 @@ namespace VIRA.Shared.Services;
 public class QuickActionService
 {
     private readonly List<QuickAction> _defaultActions;
+    private readonly string? _path;
+    private readonly object _lock = new();
 
-    public QuickActionService()
+    /// <param name="storagePath">Berkas JSON untuk aksi kustom; null = hanya di memori.</param>
+    public QuickActionService(string? storagePath = null)
     {
+        _path = storagePath;
         _defaultActions = new List<QuickAction>
         {
             new QuickAction { Icon = "☀️", Label = "Weather" },
@@ -26,12 +30,32 @@ public class QuickActionService
 
     public List<QuickAction> GetCustomActions()
     {
-        // TODO: Load from preferences/storage
-        return new List<QuickAction>();
+        lock (_lock)
+        {
+            try
+            {
+                if (_path != null && File.Exists(_path))
+                    return System.Text.Json.JsonSerializer.Deserialize<List<QuickAction>>(File.ReadAllText(_path)) ?? new List<QuickAction>();
+            }
+            catch { /* berkas rusak → daftar kosong */ }
+            return new List<QuickAction>();
+        }
     }
 
     public void SaveCustomActions(List<QuickAction> actions)
     {
-        // TODO: Save to preferences/storage
+        if (_path == null) return;
+        lock (_lock)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(_path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var tmp = _path + ".tmp";
+                File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(actions ?? new List<QuickAction>()));
+                File.Move(tmp, _path, overwrite: true);
+            }
+            catch { /* gagal simpan tidak boleh menjatuhkan UI */ }
+        }
     }
 }

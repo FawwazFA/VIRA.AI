@@ -99,8 +99,9 @@ public class ProviderConfigManager
             },
             AIProvider.GROQ => new List<string> 
             { 
-                "llama-3.3-70b-versatile",
-                "mixtral-8x7b-32768"
+                "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b",
+                "qwen/qwen3.8-27b"
             },
             AIProvider.OPENAI => new List<string> 
             { 

@@ -11,7 +11,13 @@ public class GroqChatbotService : IGeminiService
     private readonly NewsApiService _newsService;
     private string _apiKey = string.Empty;
     private const string BaseUrl = "https://api.groq.com/openai/v1/chat/completions";
-    private const string DefaultModel = "llama-3.3-70b-versatile";
+    private static readonly string[] CandidateModels = new[]
+    {
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        "qwen/qwen3.8-27b"
+    };
+    private string _currentModel = "openai/gpt-oss-20b";
 
     public GroqChatbotService(HttpClient httpClient)
     {
@@ -35,6 +41,12 @@ public class GroqChatbotService : IGeminiService
         _apiKey = apiKey;
     }
 
+    public void SetModel(string model)
+    {
+        if (!string.IsNullOrWhiteSpace(model))
+            _currentModel = model;
+    }
+
     public async Task<bool> TestConnectionAsync()
     {
         if (string.IsNullOrEmpty(_apiKey))
@@ -55,8 +67,6 @@ public class GroqChatbotService : IGeminiService
     {
         #if __ANDROID__
         Android.Util.Log.Info("VIRA_Groq", $"SendMessageAsync called with message: {userMessage}");
-        #endif
-        #if __ANDROID__
         Android.Util.Log.Info("VIRA_Groq", $"📋 Current API Key: {_apiKey.Substring(0, Math.Min(10, _apiKey.Length))}... (length: {_apiKey.Length})");
         #endif
         
@@ -72,48 +82,78 @@ public class GroqChatbotService : IGeminiService
         Android.Util.Log.Info("VIRA_Groq", "API Key is set, building request...");
         #endif
         
-        var systemPrompt = GetSystemPrompt();
+        var systemPrompt = GetSystemPrompt() + ViraModeService.Instance.PromptAddon() + HealthService.Instance.ContextFor(userMessage) + StravaService.Instance.ContextFor(userMessage);
         var messages = BuildMessages(systemPrompt, conversationHistory, userMessage);
 
-        var requestBody = new
+        var modelsToTry = new List<string> { _currentModel };
+        foreach (var m in CandidateModels)
         {
-            model = DefaultModel,
-            messages,
-            temperature = 0.9,
-            max_tokens = 1024,
-            top_p = 0.95
-        };
+            if (!modelsToTry.Contains(m)) modelsToTry.Add(m);
+        }
 
-        _httpClient.DefaultRequestHeaders.Clear();
-        _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {_apiKey}");
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"📡 Sending POST request to Groq API...");
-        #endif
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"   Model: {DefaultModel}");
-        #endif
-        
-        var response = await _httpClient.PostAsJsonAsync(BaseUrl, requestBody);
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"📥 Response status: {response.StatusCode}");
-        #endif
-        
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage? response = null;
+        string? successfulModel = null;
+        string lastError = "";
+
+        foreach (var model in modelsToTry)
         {
-            var error = await response.Content.ReadAsStringAsync();
+            var requestBody = new
+            {
+                model = model,
+                messages,
+                temperature = 0.7,
+                max_tokens = 500,
+                top_p = 0.95
+            };
+
             #if __ANDROID__
-            Android.Util.Log.Error("VIRA_Groq", $"❌ Groq API Error: {response.StatusCode}");
+            Android.Util.Log.Info("VIRA_Groq", $"📡 Sending POST request to Groq API with Model: {model}...");
             #endif
+
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, BaseUrl);
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _apiKey);
+                request.Content = JsonContent.Create(requestBody);
+
+                response = await _httpClient.SendAsync(request);
+                if (response.IsSuccessStatusCode)
+                {
+                    successfulModel = model;
+                    _currentModel = model;
+                    break;
+                }
+
+                lastError = await response.Content.ReadAsStringAsync();
+                #if __ANDROID__
+                Android.Util.Log.Warn("VIRA_Groq", $"Model {model} failed with HTTP {response.StatusCode}: {lastError}");
+                #endif
+
+                // If error is not model-related (e.g. 429 Quota or 401 Unauthorized), stop trying other models
+                if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests || 
+                    response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                {
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                lastError = ex.Message;
+                #if __ANDROID__
+                Android.Util.Log.Error("VIRA_Groq", $"Exception requesting model {model}: {ex.Message}");
+                #endif
+            }
+        }
+        
+        if (response == null || !response.IsSuccessStatusCode)
+        {
             #if __ANDROID__
-            Android.Util.Log.Error("VIRA_Groq", $"❌ Error details: {error}");
+            Android.Util.Log.Error("VIRA_Groq", $"❌ All Groq models failed. Last status: {response?.StatusCode}, error: {lastError}");
             #endif
             
-            // Parse error for better user message
-            string userFriendlyError = "Maaf, terjadi kesalahan saat menghubungi Groq API.";
+            string userFriendlyError = "Maaf, terjadi kesalahan saat menghubungi Groq AI.";
             
-            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            if (response?.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
             {
                 userFriendlyError = "⚠️ Groq API Key Anda telah mencapai batas quota.\n\n" +
                     "💡 Solusi:\n" +
@@ -121,15 +161,7 @@ public class GroqChatbotService : IGeminiService
                     "2. Atau gunakan API Key lain di Settings\n\n" +
                     "Groq Free Tier: 30 requests/minute, 14,400 requests/day";
             }
-            else if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-            {
-                userFriendlyError = "❌ Groq API Key tidak valid atau request error.\n\n" +
-                    "💡 Solusi:\n" +
-                    "1. Periksa API Key di Settings\n" +
-                    "2. Pastikan API Key format: gsk_...\n" +
-                    "3. Dapatkan API Key baru di https://console.groq.com/";
-            }
-            else if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+            else if (response?.StatusCode == System.Net.HttpStatusCode.Unauthorized)
             {
                 userFriendlyError = "🔒 Groq API Key tidak valid atau tidak memiliki akses.\n\n" +
                     "💡 Solusi:\n" +
@@ -137,8 +169,11 @@ public class GroqChatbotService : IGeminiService
                     "2. Pastikan API Key benar dan aktif\n" +
                     "3. Dapatkan API Key baru di https://console.groq.com/";
             }
+            else
+            {
+                userFriendlyError = $"Maaf, VIRA belum dapat terhubung ke AI. Silakan periksa koneksi internet atau kunci API di Settings. ({lastError})";
+            }
             
-            // Return error as chat message instead of throwing
             return new ChatMessage
             {
                 Role = ChatMessageRole.Assistant,
@@ -156,10 +191,7 @@ public class GroqChatbotService : IGeminiService
             .GetString() ?? "Maaf, saya tidak dapat memproses permintaan Anda.";
 
         #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"✅ Got response from Groq (length: {text.Length})");
-        #endif
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"   First 100 chars: {text.Substring(0, Math.Min(100, text.Length))}...");
+        Android.Util.Log.Info("VIRA_Groq", $"✅ Got response from Groq using {successfulModel} (length: {text.Length})");
         #endif
         
         return await ParseResponseAsync(text, userMessage);
@@ -177,17 +209,37 @@ IDENTITAS:
 
 KEMAMPUAN:
 - Menjawab pertanyaan umum
-- Memberikan informasi cuaca
-- Menampilkan jadwal dan reminder
-- Mencari berita terkini
-- Mengecek kondisi lalu lintas
-- Memberikan saran dan rekomendasi
+- Mengontrol perangkat remote VIRA Lite (PC, laptop, Raspberry Pi, server)
+- Menjalankan, mematikan, dan memantau Eagle GCS (Ground Control Station drone)
+- Menjalankan, mematikan, dan memantau Moonharvest (Sistem deteksi tanaman & panen padi)
+- Menjalankan perintah terminal/CLI pada perangkat target
+- Memberikan informasi cuaca, jadwal, berita, lalu lintas, dan rekomendasi
+
+KONTROL EKOSISTEM DRONE & REMOTE PERANGKAT (VIRA LITE):
+Jika pengguna meminta untuk mengontrol perangkat atau ekosistem drone, sertakan tag aksi di akhir pesan Anda:
+- Menjalankan Eagle GCS: [ACTION:EAGLE_START:target]
+- Mematikan Eagle GCS: [ACTION:EAGLE_STOP:target]
+- Cek status / telemetri Eagle GCS: [ACTION:EAGLE_STATUS:target]
+- Buka Layar Live Telemetri HUD Drone Eagle: [ACTION:OPEN_EAGLE_HUD:target]
+- Buka Quick Actions Eagle (Mode, Arm, Mission, RTL, Takeoff, Land): [ACTION:OPEN_EAGLE_QUICK:target]
+- Kontrol Drone Eagle (arm, disarm, rtl, takeoff, land, start_mission, pause_mission, continue_mission, force_arm, mode:AUTO, mode:LOITER, reboot): [ACTION:EAGLE_CMD:target:command]
+- Menjalankan Moonharvest: [ACTION:MOONHARVEST_START:target]
+- Mematikan Moonharvest: [ACTION:MOONHARVEST_STOP:target]
+- Cek status Moonharvest: [ACTION:MOONHARVEST_STATUS:target]
+- Cek daftar node/device: [ACTION:NODE_STATUS]
+- Jalankan CLI/terminal: [ACTION:SHELL:target:perintah]
+- Buka / jelajahi File Manager: [ACTION:OPEN_FILE_MANAGER:target:path]
+- Tampilkan daftar berkas/folder: [ACTION:FILE_LIST:target:path]
+
+*target dapat diisi nama device (misal 'Linux-PC-Fawwaz', 'all', atau dikosongkan untuk device aktif).
+*path dapat diisi nama folder/direktori (misal 'Downloads', 'Documents', '~', atau dikosongkan).
 
 GAYA KOMUNIKASI:
-- Ramah dan hangat
-- Profesional namun tidak kaku
+- Ramah, hangat, dan sangat membantu
+- Profesional namun santun dan elegan
 - Menggunakan emoji secara bijak untuk menambah kehangatan
-- Jawaban singkat dan to-the-point
+- KHUSUS SAPAAN / GREETING: Jika pengguna menyapa (seperti 'halo', 'hai', 'halo vira', 'selamat pagi/siang/sore/malam', 'sapa saya', dsb), berikan sapaan yang lengkap, bersahabat, dan sebutkan secara jelas apa saja yang bisa Anda bantu hari ini (misal: cek cuaca & jadwal, skor performa PIA, kontrol telemetri drone Eagle GCS, atau remote PC VIRA Lite).
+- Untuk pertanyaan lain: berikan jawaban yang padat, akurat, informatif, dan to-the-point tanpa bertele-tele.
 
 Lokasi default pengguna: Surabaya, Indonesia
 Waktu saat ini: " + DateTime.Now.ToString("dd MMMM yyyy, HH:mm") + @"
@@ -219,20 +271,9 @@ Jika pengguna menanyakan cuaca, jadwal, berita, atau lalu lintas, berikan respon
         {
             Role = ChatMessageRole.Assistant,
             Content = text,
-            Type = DetectMessageType(userQuery, text)
+            // Always Text — structured data not populated from AI text response
+            Type = MessageType.Text
         };
-
-        // DO NOT parse structured responses - always use text from API
-        // Rich cards use mock data which doesn't match API response
-        // So we keep Weather, Schedule, News, etc. as NULL
-        // This forces MainActivity to display message.Content instead
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"ParseResponseAsync: Type={message.Type}, keeping structured data NULL");
-        #endif
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", $"Content will be displayed as text: {text.Substring(0, Math.Min(100, text.Length))}...");
-        #endif
 
         return message;
     }
@@ -305,117 +346,5 @@ Jika pengguna menanyakan cuaca, jadwal, berita, atau lalu lintas, berikan respon
         Android.Util.Log.Info("VIRA_Groq", "Detected: Text (default)");
         #endif
         return MessageType.Text;
-    }
-
-    private async Task<WeatherData?> ParseWeatherDataAsync(string text)
-    {
-        var realWeather = await _weatherService.GetWeatherAsync("Surabaya");
-        var forecast = await _weatherService.GetForecastAsync("Surabaya");
-        
-        if (realWeather != null)
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Groq", "Using real weather data from OpenWeatherMap");
-            #endif
-            return new WeatherData
-            {
-                City = realWeather.City,
-                Temp = realWeather.Temp,
-                Condition = realWeather.Condition,
-                Humidity = realWeather.Humidity,
-                UV = "Moderate",
-                Tomorrow = forecast != null ? $"{forecast.Condition} {forecast.Temp}" : "Data tidak tersedia"
-            };
-        }
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", "Using mock weather data");
-        #endif
-        return new WeatherData
-        {
-            City = "Surabaya",
-            Temp = "32°C",
-            Condition = "Cerah Berawan ⛅",
-            Humidity = "74%",
-            UV = "7 (Tinggi)",
-            Tomorrow = "Hujan diprediksi sore hari 🌧"
-        };
-    }
-
-    private List<ScheduleItem>? ParseScheduleData(string text)
-    {
-        return new List<ScheduleItem>
-        {
-            new() { Time = "10:00", Title = "Meeting Tim", Location = "Zoom", Color = "#256AF4" },
-            new() { Time = "14:00", Title = "Review Proyek", Location = "Kantor Lt. 3", Color = "#A855F7" }
-        };
-    }
-
-    private async Task<List<NewsItem>?> ParseNewsDataAsync(string text)
-    {
-        var realNews = await _newsService.GetTopHeadlinesAsync("id", 3);
-        
-        if (realNews != null && realNews.Count > 0)
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Groq", $"Using real news data from NewsAPI ({realNews.Count} articles)");
-            #endif
-            return realNews.Select(article => new NewsItem
-            {
-                Category = article.Category,
-                Title = article.Title
-            }).ToList();
-        }
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Groq", "Using mock news data");
-        #endif
-        return new List<NewsItem>
-        {
-            new() { Category = "🤖 Teknologi", Title = "AI terbaru dari Google diluncurkan" },
-            new() { Category = "📈 Bisnis", Title = "Pasar saham menguat hari ini" }
-        };
-    }
-
-    private List<TrafficRoute>? ParseTrafficData(string text)
-    {
-        return new List<TrafficRoute>
-        {
-            new() { Route = "Rumah → Kantor", ETA = "32 menit", Status = "Lancar", Color = "#22C55E" },
-            new() { Route = "Via Tol", ETA = "25 menit", Status = "Direkomendasikan", Color = "#22C55E" }
-        };
-    }
-    
-    private List<ReminderItem>? ParseReminderData(string text)
-    {
-        return new List<ReminderItem>
-        {
-            new() { Time = "09:00", Title = "Meeting dengan Tim Marketing", IsCompleted = false },
-            new() { Time = "14:00", Title = "Review Proyek Website", IsCompleted = false },
-            new() { Time = "16:30", Title = "Panggilan dengan Client", IsCompleted = true }
-        };
-    }
-    
-    private CoffeeOrder? ParseCoffeeData(string text)
-    {
-        return new CoffeeOrder
-        {
-            Type = "Caramel Macchiato",
-            Size = "Grande",
-            Location = "Starbucks Tunjungan Plaza",
-            ETA = "15 menit",
-            Price = "Rp 45.000"
-        };
-    }
-    
-    private MusicInfo? ParseMusicData(string text)
-    {
-        return new MusicInfo
-        {
-            Playlist = "Focus & Productivity",
-            CurrentSong = "Lofi Hip Hop Beat",
-            Artist = "ChilledCow",
-            TotalSongs = 42
-        };
     }
 }

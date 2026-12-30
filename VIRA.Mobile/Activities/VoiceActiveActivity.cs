@@ -51,7 +51,17 @@ public class VoiceActiveActivity : Activity
         
         BuildUI();
         StartAnimations();
-        StartVoiceRecognition();
+
+        // Check RECORD_AUDIO permission before starting
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.M &&
+            CheckSelfPermission(Android.Manifest.Permission.RecordAudio) != Android.Content.PM.Permission.Granted)
+        {
+            RequestPermissions(new[] { Android.Manifest.Permission.RecordAudio }, 1001);
+        }
+        else
+        {
+            StartVoiceRecognition();
+        }
     }
     
     protected override void OnDestroy()
@@ -66,6 +76,18 @@ public class VoiceActiveActivity : Activity
         }
         
         base.OnDestroy();
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Android.Content.PM.Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 1001 && grantResults.Length > 0 && grantResults[0] == Android.Content.PM.Permission.Granted)
+            StartVoiceRecognition();
+        else if (requestCode == 1001)
+        {
+            Toast.MakeText(this, "Izin mikrofon diperlukan untuk voice command", ToastLength.Long)?.Show();
+            Finish();
+        }
     }
     
     private void StartAnimations()
@@ -556,8 +578,10 @@ public class VoiceActiveActivity : Activity
         // Create intent for recognition
         _recognizerIntent = new Intent(RecognizerIntent.ActionRecognizeSpeech);
         _recognizerIntent.PutExtra(RecognizerIntent.ExtraLanguageModel, RecognizerIntent.LanguageModelFreeForm);
-        _recognizerIntent.PutExtra(RecognizerIntent.ExtraLanguage, Java.Util.Locale.Default);
-        _recognizerIntent.PutExtra(RecognizerIntent.ExtraMaxResults, 1);
+        _recognizerIntent.PutExtra(RecognizerIntent.ExtraLanguage, "id-ID");
+        _recognizerIntent.PutExtra(RecognizerIntent.ExtraLanguagePreference, "id-ID");
+        _recognizerIntent.PutExtra(RecognizerIntent.ExtraOnlyReturnLanguagePreference, false);
+        _recognizerIntent.PutExtra(RecognizerIntent.ExtraMaxResults, 3);
         _recognizerIntent.PutExtra(RecognizerIntent.ExtraPartialResults, true);
         
         // Start listening (no dialog will appear)
@@ -755,6 +779,18 @@ public class VoiceActiveActivity : Activity
         
         if (_tryAgainButton != null)
             _tryAgainButton.Visibility = ViewStates.Visible;
+
+        // AUTO-SEND: kirim otomatis setelah 1.2 detik jika ada transkripsi
+        // User masih bisa tap "Coba Lagi" dalam jendela ini untuk membatalkan
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            _animationHandler?.PostDelayed(new Java.Lang.Runnable(() =>
+            {
+                // Hanya auto-send jika state masih DONE (belum di-cancel / try again)
+                if (_currentState == "DONE")
+                    OnSendClick(null, System.EventArgs.Empty);
+            }), 1200);
+        }
     }
     
     private void OnRecognitionFailed()
@@ -847,7 +883,7 @@ public class VoiceActiveActivity : Activity
     
     private void OnTryAgainClick(object? sender, System.EventArgs e)
     {
-        // Reset UI
+        // Reset state — ini juga membatalkan auto-send yang pending
         _currentState = "LISTENING";
         
         if (_statusText != null)

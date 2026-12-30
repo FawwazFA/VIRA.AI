@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Konfigurasi Accessibility Service VIRA.
+
+  Dibuat seminimal mungkin. Hanya satu jenis event yang didaftarkan (typeViewFocused),
+  karena Android mewajibkan setidaknya satu agar layanan terhubung; handler event-nya
+  sengaja kosong sehingga VIRA tidak memantau maupun menyimpan isi layar.
+
+  canRetrieveWindowContent diperlukan untuk menemukan tombol "Kirim" saat pemilik
+  perangkat memintanya dari aplikasi VIRA, dan pembacaan itu hanya terjadi pada
+  saat permintaan tersebut, bukan terus-menerus.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/vira_a11y_description"
+    android:accessibilityEventTypes="typeViewFocused"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="100" />

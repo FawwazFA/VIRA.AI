@@ -149,6 +149,12 @@ public class ReminderService
     /// Schedule reminder for a specific task
     /// Platform-specific implementation required
     /// </summary>
+    /// <summary>Dipasang host platform: (tugas, waktu pengingat) → jadwalkan.</summary>
+    public Action<ViraTask, DateTime>? Scheduler { get; set; }
+
+    /// <summary>Dipasang host platform: (idTugas) → batalkan.</summary>
+    public Action<string>? Canceller { get; set; }
+
     public void ScheduleReminder(ViraTask task)
     {
         if (!_config.Enabled || !task.DueDate.HasValue)
@@ -163,10 +169,10 @@ public class ReminderService
             return; // Too late to schedule
         }
 
-        // TODO: Platform-specific implementation
-        // On Android: Use WorkManager or AlarmManager
-        // On iOS: Use UNUserNotificationCenter
-        // On Windows: Use ToastNotification
+        // Penjadwalan nyata dilakukan oleh penjadwal platform (Android: AlarmManager) yang dipasang host.
+        // Tanpa penjadwal terpasang, tidak ada pengingat yang berbunyi — jangan berpura-pura sukses.
+        if (Scheduler == null) return;
+        try { Scheduler(task, reminderTime); } catch { /* kegagalan platform tidak boleh merusak alur tugas */ }
     }
 
     /// <summary>
@@ -175,7 +181,7 @@ public class ReminderService
     /// </summary>
     public void CancelReminder(string taskId)
     {
-        // TODO: Platform-specific implementation
+        try { Canceller?.Invoke(taskId); } catch { }
     }
 
     /// <summary>

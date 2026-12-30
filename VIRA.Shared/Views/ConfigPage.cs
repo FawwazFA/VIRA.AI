@@ -13,6 +13,9 @@ namespace VIRA.Shared.Views;
 // Plain class that builds UI - does NOT inherit from Page to avoid source generator
 public sealed class ConfigPage
 {
+    /// <summary>Dipicu saat tombol ← ditekan; host yang memutuskan cara kembali.</summary>
+    public event EventHandler? BackRequested;
+
     private readonly IGeminiService? _geminiService;
     private PasswordBox? _apiKeyBox;
     private Button? _saveButton;
@@ -68,7 +71,7 @@ public sealed class ConfigPage
             Background = new SolidColorBrush(Colors.Transparent),
             Foreground = new SolidColorBrush(Colors.White)
         };
-        // _backButton.Click += (s, e) => { /* TODO: Navigate back */ };
+        _backButton.Click += (s, e) => BackRequested?.Invoke(this, EventArgs.Empty);
         Grid.SetColumn(_backButton, 0);
         header.Children.Add(_backButton);
 

@@ -7,7 +7,10 @@ public class NewsApiService
 {
     private readonly HttpClient _httpClient;
     private const string BaseUrl = "https://newsapi.org/v2";
-    private string _apiKey = string.Empty;
+    private string _ownKey = string.Empty;
+    /// <summary>Kunci bersama (diisi dari pengaturan) untuk instance yang dibuat tanpa SetApiKey.</summary>
+    public static string DefaultKey { get; set; } = string.Empty;
+    private string _apiKey => string.IsNullOrEmpty(_ownKey) ? DefaultKey : _ownKey;
 
     public NewsApiService(HttpClient httpClient)
     {
@@ -16,7 +19,7 @@ public class NewsApiService
 
     public void SetApiKey(string apiKey)
     {
-        _apiKey = apiKey;
+        _ownKey = apiKey ?? string.Empty;
     }
 
     public async Task<List<NewsArticle>?> GetTopHeadlinesAsync(string country = "id", int pageSize = 5)

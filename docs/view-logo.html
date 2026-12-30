@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vira Logo Preview</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 40px;
+            background: linear-gradient(135deg, #1a1f3a 0%, #2d3250 100%);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 40px;
+        }
+        
+        h1 {
+            color: white;
+            margin: 0;
+            font-size: 32px;
+            font-weight: 700;
+        }
+        
+        .logo-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 40px;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .logo-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+        
+        .logo-label {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 14px;
+            font-weight: 500;
+        }
+        
+        .logo-box {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎨 Vira Logo Preview</h1>
+    
+    <div class="logo-container">
+        <!-- Large Logo -->
+        <div class="logo-item">
+            <div class="logo-box">
+                <svg width="120" height="120" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Background -->
+                    <rect width="512" height="512" rx="113" fill="url(#bg-gradient-1)"/>
+                    
+                    <!-- Orbital rings -->
+                    <g opacity="0.3">
+                        <circle cx="256" cy="256" r="140" stroke="url(#ring-gradient-1)" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+                        <circle cx="256" cy="256" r="160" stroke="url(#ring-gradient-1)" stroke-width="0.75" fill="none" stroke-dasharray="3 3"/>
+                    </g>
+
+                    <!-- Orbital dots -->
+                    <circle cx="256" cy="116" r="6" fill="#B794F6" opacity="0.8"/>
+                    <circle cx="190" cy="170" r="5" fill="#A78BFA" opacity="0.7"/>
+                    <circle cx="322" cy="170" r="5" fill="#60A5FA" opacity="0.7"/>
+                    <circle cx="366" cy="256" r="5" fill="#60A5FA" opacity="0.7"/>
+                    <circle cx="322" cy="342" r="5" fill="#34D399" opacity="0.7"/>
+                    <circle cx="190" cy="342" r="5" fill="#A78BFA" opacity="0.7"/>
+
+                    <defs>
+                        <linearGradient id="v-gradient-1" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#A78BFA"/>
+                            <stop offset="50%" stop-color="#8B5CF6"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+                        
+                        <linearGradient id="bg-gradient-1" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#2D3250"/>
+                            <stop offset="100%" stop-color="#1A1F3A"/>
+                        </linearGradient>
+
+                        <linearGradient id="ring-gradient-1" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#8B5CF6"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+
+                        <filter id="glow-1">
+                            <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+                            <feMerge>
+                                <feMergeNode in="coloredBlur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                    </defs>
+
+                    <!-- V shape with glow -->
+                    <g filter="url(#glow-1)">
+                        <path d="M 170 160 L 256 340 L 342 160" stroke="url(#v-gradient-1)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    </g>
+
+                    <!-- Inner glow -->
+                    <path d="M 170 160 L 256 340 L 342 160" stroke="white" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.3"/>
+                </svg>
+            </div>
+            <span class="logo-label">Large (120px)</span>
+        </div>
+
+        <!-- Medium Logo -->
+        <div class="logo-item">
+            <div class="logo-box">
+                <svg width="80" height="80" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="512" height="512" rx="113" fill="url(#bg-gradient-2)"/>
+                    <g opacity="0.3">
+                        <circle cx="256" cy="256" r="140" stroke="url(#ring-gradient-2)" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+                        <circle cx="256" cy="256" r="160" stroke="url(#ring-gradient-2)" stroke-width="0.75" fill="none" stroke-dasharray="3 3"/>
+                    </g>
+                    <circle cx="256" cy="116" r="6" fill="#B794F6" opacity="0.8"/>
+                    <circle cx="190" cy="170" r="5" fill="#A78BFA" opacity="0.7"/>
+                    <circle cx="322" cy="170" r="5" fill="#60A5FA" opacity="0.7"/>
+                    <circle cx="366" cy="256" r="5" fill="#60A5FA" opacity="0.7"/>
+                    <circle cx="322" cy="342" r="5" fill="#34D399" opacity="0.7"/>
+                    <circle cx="190" cy="342" r="5" fill="#A78BFA" opacity="0.7"/>
+                    <defs>
+                        <linearGradient id="v-gradient-2" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#A78BFA"/>
+                            <stop offset="50%" stop-color="#8B5CF6"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+                        <linearGradient id="bg-gradient-2" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#2D3250"/>
+                            <stop offset="100%" stop-color="#1A1F3A"/>
+                        </linearGradient>
+                        <linearGradient id="ring-gradient-2" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#8B5CF6"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+                        <filter id="glow-2">
+                            <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+                            <feMerge>
+                                <feMergeNode in="coloredBlur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                    </defs>
+                    <g filter="url(#glow-2)">
+                        <path d="M 170 160 L 256 340 L 342 160" stroke="url(#v-gradient-2)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    </g>
+                    <path d="M 170 160 L 256 340 L 342 160" stroke="white" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.3"/>
+                </svg>
+            </div>
+            <span class="logo-label">Medium (80px)</span>
+        </div>
+
+        <!-- Small Logo -->
+        <div class="logo-item">
+            <div class="logo-box">
+                <svg width="48" height="48" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="512" height="512" rx="113" fill="url(#bg-gradient-3)"/>
+                    <g opacity="0.3">
+                        <circle cx="256" cy="256" r="140" stroke="url(#ring-gradient-3)" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+                        <circle cx="256" cy="256" r="160" stroke="url(#ring-gradient-3)" stroke-width="0.75" fill="none" stroke-dasharray="3 3"/>
+                    </g>
+                    <circle cx="256" cy="116" r="6" fill="#B794F6" opacity="0.8"/>
+                    <circle cx="190" cy="170" r="5" fill="#A78BFA" opacity="0.7"/>
+                    <circle cx="322" cy="170" r="5" fill="#60A5FA" opacity="0.7"/>
+                    <circle cx="366" cy="256" r="5" fill="#60A5FA" opacity="0.7"/>
+                    <circle cx="322" cy="342" r="5" fill="#34D399" opacity="0.7"/>
+                    <circle cx="190" cy="342" r="5" fill="#A78BFA" opacity="0.7"/>
+                    <defs>
+                        <linearGradient id="v-gradient-3" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#A78BFA"/>
+                            <stop offset="50%" stop-color="#8B5CF6"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+                        <linearGradient id="bg-gradient-3" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#2D3250"/>
+                            <stop offset="100%" stop-color="#1A1F3A"/>
+                        </linearGradient>
+                        <linearGradient id="ring-gradient-3" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#8B5CF6"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+                        <filter id="glow-3">
+                            <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+                            <feMerge>
+                                <feMergeNode in="coloredBlur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                    </defs>
+                    <g filter="url(#glow-3)">
+                        <path d="M 170 160 L 256 340 L 342 160" stroke="url(#v-gradient-3)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                    </g>
+                    <path d="M 170 160 L 256 340 L 342 160" stroke="white" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.3"/>
+                </svg>
+            </div>
+            <span class="logo-label">Small (48px)</span>
+        </div>
+
+        <!-- Icon Only -->
+        <div class="logo-item">
+            <div class="logo-box">
+                <svg width="32" height="32" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="icon-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#A78BFA"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M 25 20 L 50 80 L 75 20" stroke="url(#icon-gradient)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                </svg>
+            </div>
+            <span class="logo-label">Icon (32px)</span>
+        </div>
+    </div>
+
+    <div style="color: rgba(255,255,255,0.5); text-align: center; max-width: 600px; line-height: 1.6;">
+        <p>Logo Vira dengan gradient purple-blue, orbital rings, dan efek glow.</p>
+        <p>File tersimpan di: <code style="background: rgba(255,255,255,0.1); padding: 4px 8px; border-radius: 4px;">AI Assistant Mobile UI/public/vira-icon.svg</code></p>
+    </div>
+</body>
+</html>

@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router';
 import { Sparkles, Mic, Calendar, Globe, ArrowRight } from 'lucide-react';
+import { ViraLogo } from '../components/ViraLogo';
 
 const steps = [
   {
     title: "Meet Vira",
     subtitle: "Your new personal AI assistant.",
     description: "Vira is designed to make your daily life smoother, more organized, and surprisingly delightful.",
-    icon: Sparkles,
+    icon: 'vira-logo' as any,
     color: "from-purple-500 to-indigo-500",
   },
   {
@@ -42,11 +43,13 @@ export default function OnboardingScreen() {
     if (currentStep < steps.length - 1) {
       setCurrentStep(prev => prev + 1);
     } else {
+      localStorage.setItem('vira_onboarding_completed', 'true');
       navigate('/');
     }
   };
 
   const handleSkip = () => {
+    localStorage.setItem('vira_onboarding_completed', 'true');
     navigate('/');
   };
 
@@ -100,12 +103,18 @@ export default function OnboardingScreen() {
             transition={{ duration: 0.4 }}
             className="flex flex-col items-center text-center"
           >
-            <div className={`w-24 h-24 rounded-3xl mb-8 flex items-center justify-center bg-gradient-to-tr ${step.color} p-[2px]`}>
-              <div className="w-full h-full bg-[#101622] rounded-[22px] flex items-center justify-center relative overflow-hidden">
-                <div className={`absolute inset-0 bg-gradient-to-tr ${step.color} opacity-20`} />
-                <Icon className="w-10 h-10 text-white relative z-10" />
+            {currentStep === 0 ? (
+              <div className="mb-8">
+                <ViraLogo size={96} animated />
               </div>
-            </div>
+            ) : (
+              <div className={`w-24 h-24 rounded-3xl mb-8 flex items-center justify-center bg-gradient-to-tr ${step.color} p-[2px]`}>
+                <div className="w-full h-full bg-[#101622] rounded-[22px] flex items-center justify-center relative overflow-hidden">
+                  <div className={`absolute inset-0 bg-gradient-to-tr ${step.color} opacity-20`} />
+                  {typeof Icon === 'function' && <Icon className="w-10 h-10 text-white relative z-10" />}
+                </div>
+              </div>
+            )}
 
             <h2 className="text-3xl font-bold text-white mb-3 tracking-tight">
               {step.title}

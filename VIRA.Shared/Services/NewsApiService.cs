@@ -14,6 +14,11 @@ public class NewsApiService
         _httpClient = httpClient;
     }
 
+    // Parameterless constructor for tests
+    public NewsApiService() : this(new HttpClient())
+    {
+    }
+
     public void SetApiKey(string apiKey)
     {
         _apiKey = apiKey;

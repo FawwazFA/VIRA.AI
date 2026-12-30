@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
 
 namespace VIRA.Shared.Services;
 
@@ -18,7 +21,7 @@ public class PreferencesService : IPreferencesService
     private const string NotificationsKey = "notifications_enabled";
     private const string MemoryModeKey = "memory_mode_enabled";
     private const string PrivacyModeKey = "privacy_mode_enabled";
-    
+
     private readonly Dictionary<string, object> _cache = new();
     private readonly string _storageFilePath;
 
@@ -27,12 +30,10 @@ public class PreferencesService : IPreferencesService
         // Store preferences in app data folder
         var appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var viraFolder = Path.Combine(appDataPath, "VIRA");
-        
         if (!Directory.Exists(viraFolder))
         {
             Directory.CreateDirectory(viraFolder);
         }
-        
         _storageFilePath = Path.Combine(viraFolder, "preferences.json");
         LoadPreferences();
     }
@@ -70,8 +71,6 @@ public class PreferencesService : IPreferencesService
             {
                 return typedValue;
             }
-            
-            // Try to convert if types don't match
             try
             {
                 return (T)Convert.ChangeType(value, typeof(T));
@@ -81,7 +80,6 @@ public class PreferencesService : IPreferencesService
                 return defaultValue;
             }
         }
-        
         return defaultValue;
     }
 
@@ -95,7 +93,6 @@ public class PreferencesService : IPreferencesService
         {
             _cache[key] = value;
         }
-        
         SavePreferences();
     }
 
@@ -104,39 +101,50 @@ public class PreferencesService : IPreferencesService
         _cache.Clear();
         SavePreferences();
     }
-    
+
     // Provider configuration methods
     public string GetActiveProvider() => Get("active_provider", "groq") ?? "groq";
     public void SaveActiveProvider(string provider) => Set("active_provider", provider);
-    
+
     public string GetSelectedModel(string provider) => Get($"{provider}_model", string.Empty) ?? string.Empty;
     public void SaveSelectedModel(string provider, string model) => Set($"{provider}_model", model);
-    
+
     public async Task SaveApiKeyAsync(string provider, string apiKey)
     {
-        // In production, this should use secure storage
         Set($"{provider}_api_key", apiKey);
         await Task.CompletedTask;
     }
-    
+
     // Preference getters and setters
     public bool GetVoiceOutputEnabled() => Get(VoiceOutputKey, true);
     public void SaveVoiceOutputEnabled(bool enabled) => Set(VoiceOutputKey, enabled);
-    
+
     public bool GetWebBrowsingEnabled() => Get(WebBrowsingKey, true);
     public void SaveWebBrowsingEnabled(bool enabled) => Set(WebBrowsingKey, enabled);
-    
+
     public bool GetHapticsEnabled() => Get(HapticsKey, true);
     public void SaveHapticsEnabled(bool enabled) => Set(HapticsKey, enabled);
-    
+
     public bool GetNotificationsEnabled() => Get(NotificationsKey, true);
     public void SaveNotificationsEnabled(bool enabled) => Set(NotificationsKey, enabled);
-    
+
     public bool GetMemoryModeEnabled() => Get(MemoryModeKey, true);
     public void SaveMemoryModeEnabled(bool enabled) => Set(MemoryModeKey, enabled);
-    
+
     public bool GetPrivacyModeEnabled() => Get(PrivacyModeKey, false);
     public void SavePrivacyModeEnabled(bool enabled) => Set(PrivacyModeKey, enabled);
+
+    // Additional preference methods expected by tests
+public void SetPreference(string key, object value) => Set(key, value);
+public void ClearPreference(string key)
+{
+    if (_cache.ContainsKey(key))
+    {
+        _cache.Remove(key);
+        SavePreferences();
+    }
+}
+public object? GetPreference(string key) => Get<object>(key);
 
     private void LoadPreferences()
     {
@@ -146,12 +154,10 @@ public class PreferencesService : IPreferencesService
             {
                 var json = File.ReadAllText(_storageFilePath);
                 var loaded = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json);
-                
                 if (loaded != null)
                 {
                     foreach (var kvp in loaded)
                     {
-                        // Store as appropriate type
                         _cache[kvp.Key] = kvp.Value.ValueKind switch
                         {
                             JsonValueKind.True => true,
@@ -174,11 +180,7 @@ public class PreferencesService : IPreferencesService
     {
         try
         {
-            var json = JsonSerializer.Serialize(_cache, new JsonSerializerOptions
-            {
-                WriteIndented = true
-            });
-            
+            var json = JsonSerializer.Serialize(_cache, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(_storageFilePath, json);
         }
         catch (Exception ex)

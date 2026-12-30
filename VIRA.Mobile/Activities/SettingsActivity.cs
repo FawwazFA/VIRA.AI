@@ -13,12 +13,12 @@ namespace VIRA.Mobile.Activities;
 public class SettingsActivity : Activity
 {
     private EditText? _apiKeyInput;
-    private EditText? _elevenLabsKeyInput;
-    private EditText? _voiceIdInput;
     private Spinner? _apiProviderSpinner;
     private Spinner? _modelSpinner;
     private TextView? _apiKeyLabel;
     private TextView? _apiKeyHint;
+    private EditText? _geminiVoiceInput;
+    private EditText? _geminiApiKeyInput;
     private Switch? _voiceOutputSwitch;
     private Switch? _darkModeSwitch;
     private Switch? _webBrowsingSwitch;
@@ -143,7 +143,7 @@ public class SettingsActivity : Activity
         {
             var models = provider switch
             {
-                "groq" => new[] { "Llama 3.3 70B", "Mixtral 8x7B" },
+                "groq" => new[] { "GPT OSS 120B (Cerdas)", "GPT OSS 20B (Cepat)", "Qwen 3.8 27B" },
                 "openai" => new[] { "GPT-4o-mini", "GPT-4o", "GPT-4 Turbo" },
                 _ => new[] { "Flash", "Pro", "Ultra" }
             };
@@ -183,22 +183,21 @@ public class SettingsActivity : Activity
         {
             _apiKeyInput.Text = apiKey;
         }
+
         
-        // Load ElevenLabs API key
-        var elevenLabsKey = prefs?.GetString("elevenlabs_api_key", null);
-        if (!string.IsNullOrEmpty(elevenLabsKey) && _elevenLabsKeyInput != null)
+// Load Gemini voice setting
+        var geminiVoice = prefs?.GetString("gemini_voice", "Sulafat") ?? "Sulafat";
+        if (_geminiVoiceInput != null)
         {
-            _elevenLabsKeyInput.Text = elevenLabsKey;
+            _geminiVoiceInput.Text = geminiVoice;
         }
-        
-        // Load ElevenLabs Voice ID
-        var voiceId = prefs?.GetString("elevenlabs_voice_id", "21m00Tcm4TlvDq8ikWAM");
-        if (!string.IsNullOrEmpty(voiceId) && _voiceIdInput != null)
+
+        var geminiVoiceKey = prefs?.GetString("gemini_api_key", null);
+        if (!string.IsNullOrEmpty(geminiVoiceKey) && _geminiApiKeyInput != null)
         {
-            _voiceIdInput.Text = voiceId;
+            _geminiApiKeyInput.Text = geminiVoiceKey;
         }
-        
-        // Load voice output setting
+
         var voiceOutputEnabled = prefs?.GetBoolean("voice_output_enabled", true) ?? true;
         if (_voiceOutputSwitch != null)
         {
@@ -246,6 +245,28 @@ public class SettingsActivity : Activity
         
         // Header
         mainLayout.AddView(CreateHeader());
+
+        // DailyInsightsPanel — tampilkan jika ada data analisis
+        var contextAnalysis = MainActivity.SharedContextAnalysis;
+        if (contextAnalysis?.LastResult != null)
+        {
+            var insightsPanel = new VIRA.Mobile.Views.DailyInsightsPanel(this, contextAnalysis);
+            insightsPanel.LayoutParameters = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            { LeftMargin = 32, RightMargin = 32, BottomMargin = 16 };
+            mainLayout.AddView(insightsPanel);
+        }
+
+        // ProductivityDashboard — tampilkan jika service tersedia
+        var productivityScoring = MainActivity.SharedProductivityScoring;
+        if (productivityScoring != null)
+        {
+            var dashboard = new VIRA.Mobile.Views.ProductivityDashboard(this, productivityScoring);
+            dashboard.LayoutParameters = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            { LeftMargin = 32, RightMargin = 32, BottomMargin = 16 };
+            mainLayout.AddView(dashboard);
+        }
         
         // Profile Card
         mainLayout.AddView(CreateProfileCard());
@@ -817,7 +838,7 @@ public class SettingsActivity : Activity
         
         card.AddView(buttonRow);
         
-        // Spacer for ElevenLabs section
+        // Spacer before voice section
         var spacer3 = new View(this)
         {
             LayoutParameters = new LinearLayout.LayoutParams(
@@ -829,19 +850,19 @@ public class SettingsActivity : Activity
         };
         card.AddView(spacer3);
         
-        // ElevenLabs TTS Section
-        var elevenLabsLabel = new TextView(this)
+        // Gemini Voice Section
+        var voiceLabel = new TextView(this)
         {
-            Text = "🎤 Voice Output (ElevenLabs TTS)",
+            Text = "🎤 Voice (Gemini TTS)",
             TextSize = 16
         };
-        elevenLabsLabel.SetTextColor(Android.Graphics.Color.ParseColor(_textPrimary));
-        elevenLabsLabel.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
-        card.AddView(elevenLabsLabel);
+        voiceLabel.SetTextColor(Android.Graphics.Color.ParseColor(_textPrimary));
+        voiceLabel.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+        card.AddView(voiceLabel);
         
-        var elevenLabsDesc = new TextView(this)
+        var voiceDesc = new TextView(this)
         {
-            Text = "Ultra-realistic AI voice for VIRA responses",
+            Text = "Gemini-powered voice for VIRA responses",
             TextSize = 12,
             LayoutParameters = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent,
@@ -850,13 +871,13 @@ public class SettingsActivity : Activity
                 TopMargin = 8
             }
         };
-        elevenLabsDesc.SetTextColor(Android.Graphics.Color.ParseColor(_textSecondary));
-        card.AddView(elevenLabsDesc);
+        voiceDesc.SetTextColor(Android.Graphics.Color.ParseColor(_textSecondary));
+        card.AddView(voiceDesc);
         
-        // ElevenLabs API Key input
-        _elevenLabsKeyInput = new EditText(this)
+        // Gemini API Key input (for TTS)
+        _geminiApiKeyInput = new EditText(this)
         {
-            Hint = "Paste ElevenLabs API key here...",
+            Hint = "Paste Gemini API key here (required for voice)...",
             InputType = Android.Text.InputTypes.TextVariationPassword,
             LayoutParameters = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent,
@@ -865,66 +886,30 @@ public class SettingsActivity : Activity
                 TopMargin = 16
             }
         };
-        var elevenLabsInputDrawable = new GradientDrawable();
-        elevenLabsInputDrawable.SetColor(Android.Graphics.Color.ParseColor(_bgSecondary));
-        elevenLabsInputDrawable.SetCornerRadius(24);
-        _elevenLabsKeyInput.Background = elevenLabsInputDrawable;
-        _elevenLabsKeyInput.SetPadding(48, 32, 48, 32);
-        card.AddView(_elevenLabsKeyInput);
-        
-        // Voice ID label
-        var voiceIdLabel = new TextView(this)
+        var geminiKeyDrawable = new GradientDrawable();
+        geminiKeyDrawable.SetColor(Android.Graphics.Color.ParseColor(_bgSecondary));
+        geminiKeyDrawable.SetCornerRadius(24);
+        _geminiApiKeyInput.Background = geminiKeyDrawable;
+        _geminiApiKeyInput.SetPadding(48, 32, 48, 32);
+        card.AddView(_geminiApiKeyInput);
+
+        var geminiKeyNote = new TextView(this)
         {
-            Text = "Voice ID (Optional)",
-            TextSize = 14,
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent,
-                ViewGroup.LayoutParams.WrapContent)
-            {
-                TopMargin = 24
-            }
-        };
-        voiceIdLabel.SetTextColor(Android.Graphics.Color.ParseColor(_textPrimary));
-        card.AddView(voiceIdLabel);
-        
-        // Voice ID input
-        _voiceIdInput = new EditText(this)
-        {
-            Hint = "Default: 21m00Tcm4TlvDq8ikWAM (Rachel)",
-            Text = "21m00Tcm4TlvDq8ikWAM",
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent,
-                ViewGroup.LayoutParams.WrapContent)
-            {
-                TopMargin = 8
-            }
-        };
-        var voiceIdInputDrawable = new GradientDrawable();
-        voiceIdInputDrawable.SetColor(Android.Graphics.Color.ParseColor(_bgSecondary));
-        voiceIdInputDrawable.SetCornerRadius(24);
-        _voiceIdInput.Background = voiceIdInputDrawable;
-        _voiceIdInput.SetPadding(48, 32, 48, 32);
-        card.AddView(_voiceIdInput);
-        
-        // Voice ID info
-        var voiceIdInfo = new TextView(this)
-        {
-            Text = "💡 Find voices at: elevenlabs.io/app/voice-library\nExample: U3dExJoUNcmTY5H6GMuG",
+            Text = "💡 This key powers Text-to-Speech (voice output).\nGet free key at: aistudio.google.com/apikey",
             TextSize = 11,
             LayoutParameters = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.WrapContent)
             {
-                TopMargin = 8
+                TopMargin = 4
             }
         };
-        voiceIdInfo.SetTextColor(Android.Graphics.Color.ParseColor(_textTertiary));
-        card.AddView(voiceIdInfo);
-        
-        // Get ElevenLabs Key button
-        var elevenLabsButton = new Button(this)
+        geminiKeyNote.SetTextColor(Android.Graphics.Color.ParseColor(_textTertiary));
+        card.AddView(geminiKeyNote);
+
+        _geminiVoiceInput = new EditText(this)
         {
-            Text = "Get ElevenLabs Key (Free) 🎤",
+            Hint = "Voice name (default: Sulafat)",
             LayoutParameters = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.WrapContent)
@@ -932,19 +917,12 @@ public class SettingsActivity : Activity
                 TopMargin = 16
             }
         };
-        var elevenLabsButtonDrawable = new GradientDrawable();
-        elevenLabsButtonDrawable.SetColor(Android.Graphics.Color.ParseColor("#F3E8FF"));
-        elevenLabsButtonDrawable.SetCornerRadius(20);
-        elevenLabsButton.Background = elevenLabsButtonDrawable;
-        elevenLabsButton.SetTextColor(Android.Graphics.Color.ParseColor("#7C3AED"));
-        elevenLabsButton.SetAllCaps(false);
-        elevenLabsButton.TextSize = 14;
-        elevenLabsButton.Click += (s, e) =>
-        {
-            var intent = new Intent(Intent.ActionView, Android.Net.Uri.Parse("https://elevenlabs.io/"));
-            StartActivity(intent);
-        };
-        card.AddView(elevenLabsButton);
+        var voiceInputDrawable = new GradientDrawable();
+        voiceInputDrawable.SetColor(Android.Graphics.Color.ParseColor(_bgSecondary));
+        voiceInputDrawable.SetCornerRadius(24);
+        _geminiVoiceInput.Background = voiceInputDrawable;
+        _geminiVoiceInput.SetPadding(48, 32, 48, 32);
+        card.AddView(_geminiVoiceInput);
         
         // Save button
         var saveButton = new Button(this)
@@ -1637,27 +1615,12 @@ public class SettingsActivity : Activity
         version.SetTextColor(Android.Graphics.Color.ParseColor(_textSecondary));
         footer.AddView(version);
         
-        var tagline = new TextView(this)
-        {
-            Text = "Made with ⭐ by Kiro Team",
-            TextSize = 11,
-            LayoutParameters = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WrapContent,
-                ViewGroup.LayoutParams.WrapContent)
-            {
-                TopMargin = 4
-            }
-        };
-        tagline.SetTextColor(Android.Graphics.Color.ParseColor("#CBD5E1"));
-        footer.AddView(tagline);
-        
         return footer;
     }
     
     private void OnSaveConfig(object? sender, System.EventArgs e)
     {
         var apiKey = _apiKeyInput?.Text?.Trim();
-        var elevenLabsKey = _elevenLabsKeyInput?.Text?.Trim();
         var provider = _apiProviderSpinner?.SelectedItemPosition switch
         {
             1 => "groq",
@@ -1679,11 +1642,6 @@ public class SettingsActivity : Activity
         Android.Util.Log.Info("VIRA_Settings", $"   Provider: {provider}");
         Android.Util.Log.Info("VIRA_Settings", $"   Model: {selectedModel}");
         Android.Util.Log.Info("VIRA_Settings", $"   API Key: {apiKey.Substring(0, Math.Min(10, apiKey.Length))}... (length: {apiKey.Length})");
-        
-        if (!string.IsNullOrEmpty(elevenLabsKey))
-        {
-            Android.Util.Log.Info("VIRA_Settings", $"   ElevenLabs Key: {elevenLabsKey.Substring(0, Math.Min(10, elevenLabsKey.Length))}... (length: {elevenLabsKey.Length})");
-        }
         
         // Save to preferences
         var prefs = GetSharedPreferences("vira_settings", FileCreationMode.Private);
@@ -1711,24 +1669,18 @@ public class SettingsActivity : Activity
             editor?.PutString($"{provider}_model", selectedModel);
         }
         
-        // Save ElevenLabs API key
-        if (!string.IsNullOrEmpty(elevenLabsKey))
+        // Save Gemini voice
+        var geminiVoice = _geminiVoiceInput?.Text?.Trim();
+        if (!string.IsNullOrEmpty(geminiVoice))
         {
-            editor?.PutString("elevenlabs_api_key", elevenLabsKey);
+            editor?.PutString("gemini_voice", geminiVoice);
         }
         
-        // Save ElevenLabs Voice ID
-        var voiceId = _voiceIdInput?.Text?.Trim();
-        if (!string.IsNullOrEmpty(voiceId))
+        // Save Gemini API key (for TTS — separate from provider key)
+        var geminiKey = _geminiApiKeyInput?.Text?.Trim();
+        if (!string.IsNullOrEmpty(geminiKey))
         {
-            editor?.PutString("elevenlabs_voice_id", voiceId);
-            Android.Util.Log.Info("VIRA_Settings", $"   Voice ID: {voiceId}");
-        }
-        else
-        {
-            // Use default if empty
-            editor?.PutString("elevenlabs_voice_id", "21m00Tcm4TlvDq8ikWAM");
-            Android.Util.Log.Info("VIRA_Settings", "   Voice ID: Using default (Rachel)");
+            editor?.PutString("gemini_api_key", geminiKey);
         }
         
         // Save voice output setting
@@ -1768,7 +1720,7 @@ public class SettingsActivity : Activity
             "openai" => $"OpenAI ({selectedModel})",
             _ => $"Gemini ({selectedModel})"
         };
-        var voiceStatus = !string.IsNullOrEmpty(elevenLabsKey) ? "Voice: Enabled ✅" : "Voice: Disabled (no key)";
+        var voiceStatus = !string.IsNullOrEmpty(geminiKey) ? "Voice: ✅ Gemini TTS key set" : "Voice: ⚠️ No Gemini key (TTS disabled)";
         Toast.MakeText(this, $"✅ Configuration Saved!\n\nProvider: {providerName}\n{voiceStatus}\n\nKembali ke chat untuk test!", ToastLength.Long)?.Show();
     }
     
@@ -1779,7 +1731,7 @@ public class SettingsActivity : Activity
         
         var models = e.Position switch
         {
-            1 => new[] { "Llama 3.3 70B", "Mixtral 8x7B" }, // Groq
+            1 => new[] { "GPT OSS 120B (Cerdas)", "GPT OSS 20B (Cepat)", "Qwen 3.8 27B" }, // Groq
             2 => new[] { "GPT-4o-mini", "GPT-4o", "GPT-4 Turbo" }, // OpenAI
             _ => new[] { "Flash", "Pro", "Ultra" } // Gemini
         };

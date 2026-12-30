@@ -25,6 +25,14 @@ public class CommandResult
     /// </summary>
     public bool Speak { get; set; }
 
+    /// <summary>True bila handler tidak punya data nyata dan pesan harus diteruskan ke AI (bukan dijawab dengan teks tiruan).</summary>
+    public bool DeferToAi { get; set; }
+
+    /// <summary>True bila Response adalah hasil nyata yang harus langsung disampaikan (juga di jalur suara latar belakang).</summary>
+    public bool Final { get; set; }
+
+    public static CommandResult Defer() => new(string.Empty, confidence: 0f) { DeferToAi = true };
+
     public CommandResult(string response, object? action = null, float confidence = 1.0f, bool speak = false)
     {
         Response = response;

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vira_a11y_description">Mengizinkan VIRA menekan tombol dan mengisi teks di aplikasi lain atas perintah Anda — misalnya menekan “Kirim” di WhatsApp setelah pesan terisi. VIRA tidak memantau atau menyimpan isi layar Anda, dan selama izin ini aktif selalu ada notifikasi pengingat. Matikan kapan saja dari halaman ini.</string>
+</resources>

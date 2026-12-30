@@ -513,3 +513,682 @@ public enum MessageRole
 }
 ```
 
+
+### 6. Main Chat Screen Layout
+
+The MainChatView is the primary screen showing conversation history and input controls.
+
+**MainChatView.xaml Structure:**
+
+```xml
+<Page x:Class="VIRA.Shared.Views.MainChatView"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:controls="using:VIRA.Shared.Views.Components"
+      Background="{StaticResource PrimaryBackgroundBrush}">
+    
+    <Grid>
+        <!-- Ambient Background Layer (z-index 0) -->
+        <controls:AmbientBackground/>
+        
+        <!-- Main Content Layer (z-index 1) -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>  <!-- Header -->
+                <RowDefinition Height="*"/>     <!-- Messages -->
+                <RowDefinition Height="Auto"/>  <!-- Input Area -->
+            </Grid.RowDefinitions>
+            
+            <!-- Header -->
+            <Border Grid.Row="0" 
+                    Background="#99101622"  <!-- 60% opacity -->
+                    BorderBrush="{StaticResource WhiteOverlay5Brush}"
+                    BorderThickness="0,0,0,1">
+                <Border.BackdropMaterial>
+                    <AcrylicBrush TintColor="#101622" TintOpacity="0.6" BlurAmount="20"/>
+                </Border.BackdropMaterial>
+                
+                <Grid Height="64" Padding="20,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    
+                    <!-- Menu Button -->
+                    <Button Grid.Column="0" 
+                            Style="{StaticResource IconButtonStyle}"
+                            Command="{x:Bind ViewModel.OpenSidebarCommand}">
+                        <FontIcon Glyph="&#xE700;" FontSize="20" 
+                                 Foreground="{StaticResource TextTertiaryBrush}"/>
+                    </Button>
+                    
+                    <!-- Title -->
+                    <StackPanel Grid.Column="1" 
+                               HorizontalAlignment="Center" 
+                               VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind ViewModel.GreetingText, Mode=OneWay}"
+                                  FontSize="17" FontWeight="SemiBold"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  HorizontalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" 
+                                   HorizontalAlignment="Center" 
+                                   Spacing="6" Margin="0,2,0,0">
+                            <Ellipse Width="6" Height="6" 
+                                    Fill="{StaticResource AccentIndigoBrush}"/>
+                            <TextBlock Text="Vira AI" FontSize="11"
+                                      Foreground="{StaticResource TextMutedBrush}"
+                                      CharacterSpacing="30"/>
+                        </StackPanel>
+                    
+
+### 6. Main Chat Screen Layout
+
+The MainChatView displays the conversation with header, scrollable messages, and floating input area.
+
+**Key Layout Elements:**
+
+1. **Header Bar**: Semi-transparent with backdrop blur, contains menu button, greeting text, and settings button
+2. **Message ScrollViewer**: Scrollable area with messages, auto-scrolls to bottom on new messages
+3. **Floating Input Area**: Fixed at bottom with gradient background, contains quick actions and input controls
+
+**Layout Hierarchy:**
+- Grid (root)
+  - AmbientBackground (custom control with gradient circles)
+  - Grid (main content)
+    - Border (header with acrylic backdrop)
+    - ScrollViewer (messages)
+    - Grid (floating input area)
+
+**Message List Implementation:**
+
+Messages are displayed in an ItemsControl with ItemsStackPanel for virtualization:
+
+```xml
+<ScrollViewer Grid.Row="1" Padding="16,20,16,200">
+    <ItemsControl ItemsSource="{x:Bind ViewModel.Messages, Mode=OneWay}">
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="models:Message">
+                <controls:MessageBubble MessageRole="{x:Bind Role}"
+                                       MessageContent="{x:Bind Content}"
+                                       Timestamp="{x:Bind FormattedTime}"
+                                       Margin="0,0,0,16"/>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</ScrollViewer>
+```
+
+
+### 7. Voice Active Screen
+
+The VoiceActiveView provides full-screen voice interaction with animated orb and waveform visualizer.
+
+**Key Components:**
+
+1. **Animated Background**: Dark background (#101f22) with pulsing gradient overlays
+2. **Voice Orb**: Circular animated element with rings, glow, and "V" logo
+3. **Waveform Visualizer**: 40 animated bars showing audio levels
+4. **Transcript Display**: Real-time text display of spoken words
+5. **Status Indicator**: Colored dot with label (LISTENING, PROCESSING, DONE)
+6. **Action Buttons**: Close, Send to Vira, Cancel/Retry
+
+**Voice Orb Structure:**
+
+The Voice Orb consists of multiple layered elements:
+- Outer glow (radial gradient with blur)
+- Outer ring 1 (272px diameter, animated scale and opacity)
+- Outer ring 2 (292px diameter, animated scale and opacity)
+- Main orb container (192px diameter, gradient background)
+- Inner orb (128px diameter, rotating gradient)
+- "V" logo (centered, gradient text effect)
+
+**Animation States:**
+
+- **Idle**: Static orb, minimal waveform
+- **Listening**: Pulsing orb, active red waveform
+- **Processing**: Pulsing orb with logo fade, active purple waveform
+- **Done**: Static orb, minimal waveform, show send button
+
+
+### 8. Waveform Visualizer Component
+
+The WaveformVisualizer displays 40 animated vertical bars representing audio levels.
+
+**Implementation Approach:**
+
+```csharp
+public sealed partial class WaveformVisualizer : UserControl
+{
+    private const int BarCount = 40;
+    private Rectangle[] bars;
+    private DispatcherTimer animationTimer;
+    private Random random = new Random();
+    
+    public VoiceState State { get; set; } = VoiceState.Idle;
+    
+    public WaveformVisualizer()
+    {
+        this.InitializeComponent();
+        InitializeBars();
+        InitializeAnimation();
+    }
+    
+    private void InitializeBars()
+    {
+        bars = new Rectangle[BarCount];
+        var container = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
+        
+        for (int i = 0; i < BarCount; i++)
+        {
+            var bar = new Rectangle
+            {
+                Width = 4,
+                Height = GetBellCurveHeight(i, 4), // Initial height
+                RadiusX = 2,
+                RadiusY = 2,
+                Fill = GetBarColor(State)
+            };
+            bars[i] = bar;
+            container.Children.Add(bar);
+        }
+        
+        RootGrid.Children.Add(container);
+    }
+    
+    private void InitializeAnimation()
+    {
+        animationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        animationTimer.Tick += AnimateBars;
+    }
+    
+    private void AnimateBars(object sender, object e)
+    {
+        if (State == VoiceState.Idle) return;
+        
+        for (int i = 0; i < BarCount; i++)
+        {
+            double baseHeight = State == VoiceState.Processing ? 40 : 25;
+            double noise = random.NextDouble() * baseHeight * 0.5;
+            double signal = baseHeight * 0.5 + noise;
+            double bellCurve = GetBellCurveMultiplier(i);
+            double targetHeight = Math.Max(4, signal * bellCurve);
+            
+            AnimateBarHeight(bars[i], targetHeight);
+        }
+    }
+    
+    private double GetBellCurveMultiplier(int index)
+    {
+        double center = BarCount / 2.0;
+        double distance = Math.Abs(index - center);
+        double maxDistance = BarCount / 2.0;
+        return 1 - Math.Pow(distance / maxDistance, 2); // Quadratic falloff
+    }
+    
+    private void AnimateBarHeight(Rectangle bar, double targetHeight)
+    {
+        var animation = new DoubleAnimation
+        {
+            To = targetHeight,
+            Duration = TimeSpan.FromMilliseconds(50),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        
+        Storyboard.SetTarget(animation, bar);
+        Storyboard.SetTargetProperty(animation, "Height");
+        
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(animation);
+        storyboard.Begin();
+    }
+    
+    public void Start()
+    {
+        animationTimer.Start();
+        UpdateBarColors();
+    }
+    
+    public void Stop()
+    {
+        animationTimer.Stop();
+        ResetBars();
+    }
+    
+    private void UpdateBarColors()
+    {
+        var color = GetBarColor(State);
+        foreach (var bar in bars)
+        {
+            bar.Fill = new SolidColorBrush(color);
+        }
+    }
+    
+    private Color GetBarColor(VoiceState state)
+    {
+        return state switch
+        {
+            VoiceState.Listening => Color.FromArgb(0xFF, 0xEF, 0x44, 0x44), // Red
+            VoiceState.Processing => Color.FromArgb(0xFF, 0xA8, 0x55, 0xF7), // Purple
+            _ => Color.FromArgb(0xFF, 0xE5, 0xE7, 0xEB) // Gray
+        };
+    }
+}
+
+public enum VoiceState
+{
+    Idle,
+    Listening,
+    Processing,
+    Done
+}
+```
+
+
+## Data Models
+
+### Message Model
+
+```csharp
+public class Message : INotifyPropertyChanged
+{
+    public int Id { get; set; }
+    public MessageRole Role { get; set; }
+    public string Text { get; set; }
+    public MessageType Type { get; set; }
+    public DateTime Timestamp { get; set; }
+    
+    // Optional data for specialized message types
+    public WeatherData WeatherData { get; set; }
+    public List<NewsItem> NewsItems { get; set; }
+    public List<ScheduleItem> ScheduleItems { get; set; }
+    public List<TrafficRoute> TrafficRoutes { get; set; }
+    
+    public string FormattedTime => Timestamp.ToString("hh:mm tt");
+    
+    public object Content
+    {
+        get
+        {
+            return Type switch
+            {
+                MessageType.Weather => new WeatherCard { Data = WeatherData },
+                MessageType.News => new NewsCard { Items = NewsItems },
+                MessageType.Schedule => new ScheduleCard { Items = ScheduleItems, Title = Text },
+                MessageType.Traffic => new TrafficCard { Routes = TrafficRoutes, Title = Text },
+                _ => new TextBlock { Text = Text, Style = (Style)Application.Current.Resources["MessageTextStyle"] }
+            };
+        }
+    }
+    
+    public event PropertyChangedEventHandler PropertyChanged;
+}
+
+public enum MessageType
+{
+    Text,
+    Weather,
+    News,
+    Schedule,
+    Traffic,
+    Reminder
+}
+```
+
+### Weather Data Model
+
+```csharp
+public class WeatherData
+{
+    public string City { get; set; }
+    public string Temperature { get; set; }
+    public string Condition { get; set; }
+    public string Humidity { get; set; }
+    public string UVIndex { get; set; }
+    public string TomorrowForecast { get; set; }
+}
+```
+
+### News Item Model
+
+```csharp
+public class NewsItem
+{
+    public string Category { get; set; }
+    public string Title { get; set; }
+    public string Source { get; set; }
+    public string Time { get; set; }
+    public string ThumbnailUrl { get; set; }
+}
+```
+
+### Schedule Item Model
+
+```csharp
+public class ScheduleItem
+{
+    public string Time { get; set; }
+    public string Title { get; set; }
+    public string Location { get; set; }
+    public string Color { get; set; }
+    public string Duration { get; set; }
+    public List<string> Participants { get; set; }
+}
+```
+
+### Traffic Route Model
+
+```csharp
+public class TrafficRoute
+{
+    public string RouteName { get; set; }
+    public string ETA { get; set; }
+    public string Status { get; set; }
+    public string StatusColor { get; set; }
+}
+```
+
+### Quick Action Model
+
+```csharp
+public class QuickAction
+{
+    public string Label { get; set; }
+    public string IconGlyph { get; set; }
+    public string IconColor { get; set; }
+    public string Query { get; set; }
+}
+```
+
+
+## Correctness Properties
+
+A property is a characteristic or behavior that should hold true across all valid executions of a system—essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.
+
+### Property 1: Message Bubble Role-Based Styling
+
+*For any* message with a specified role (User or AI), the rendered message bubble should have styling that matches the role: User messages should have purple background (#8b5cf6), right alignment, and corner radius (16,16,16,2), while AI messages should have semi-transparent white background (5% opacity), left alignment, border (8% white opacity), and corner radius (16,16,2,16).
+
+**Validates: Requirements 4.1, 4.2, 4.3, 4.4, 4.5, 4.6**
+
+### Property 2: Message Bubble Animation
+
+*For any* message bubble that is added to the visual tree, the bubble should animate in with fade (opacity 0→1), slide-up (translateY 12→0), and scale (0.96→1) effects over 280ms duration.
+
+**Validates: Requirements 4.10**
+
+### Property 3: Quick Action Button Rendering
+
+*For any* quick action button in the quick action bar, the button should have semi-transparent white background (5% opacity), white border (10% opacity), rounded corners (16px), proper spacing (8px between buttons), and display an icon with role-specific color alongside label text.
+
+**Validates: Requirements 5.3, 5.4, 5.7, 5.8, 5.9, 5.10**
+
+### Property 4: Quick Action Button Interaction
+
+*For any* quick action button that is tapped, the button should scale to 93% size with spring animation and send the associated query to the chat.
+
+**Validates: Requirements 5.5, 5.6**
+
+### Property 5: Voice State Visual Feedback
+
+*For any* voice state (Listening, Processing, Done), the Voice Active Screen should display the correct status indicator color (cyan for Listening, purple for Processing, green for Done) and animation behavior (pulsing for Listening/Processing, static for Done).
+
+**Validates: Requirements 7.8, 7.9, 7.10**
+
+### Property 6: Voice Orb Animation States
+
+*For any* voice state that is "listening" or "processing", the Voice Orb should animate with scale pulsing (1.0→1.04→1.0) over 2 seconds repeating, and outer rings should scale and fade with animation.
+
+**Validates: Requirements 8.4, 8.5, 8.6**
+
+### Property 7: Waveform Bar Count and Distribution
+
+*For any* waveform visualizer instance, the visualizer should display exactly 40 vertical bars with 3px spacing, and bar heights should follow a bell curve distribution where center bars are taller than edge bars.
+
+**Validates: Requirements 9.1, 9.2**
+
+### Property 8: Waveform State-Based Coloring
+
+*For any* voice state, the waveform bars should be colored according to the state: red (#ef4444) for Listening, purple (#a855f7) for Processing, gray (#e5e7eb) for Idle.
+
+**Validates: Requirements 9.4, 9.6, 9.8**
+
+### Property 9: Card Component Type Rendering
+
+*For any* message with specialized data (weather, news, schedule, traffic), the system should render the appropriate card component (WeatherCard, NewsCard, ScheduleCard, TrafficCard) with the provided data.
+
+**Validates: Requirements 10.1, 10.4, 10.7, 10.10**
+
+### Property 10: Card Component Styling Consistency
+
+*For any* card component, the card should use 15px font size for primary text, 13px for secondary text, 12px padding, and 12px spacing between items.
+
+**Validates: Requirements 10.13, 10.14**
+
+### Property 11: Loading Indicator Display
+
+*For any* AI processing state, the system should display a loading indicator positioned on the left side with sparkle icon, "Vira is thinking..." text, and 4 animated bars with staggered height/opacity animations.
+
+**Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5, 11.6**
+
+### Property 12: Chat History Sidebar Interaction
+
+*For any* sidebar open action, the Chat History Sidebar should slide in from the left with animation, display header with title and close button, show grouped conversation list, and close when close button or backdrop is tapped.
+
+**Validates: Requirements 12.1, 12.2, 12.3, 12.4, 12.10**
+
+### Property 13: Permission Dialog Display
+
+*For any* permission request, the system should display a Permission Dialog with semi-transparent dark background, icon, title, description, and two buttons ("Cancel" and "Grant Permission").
+
+**Validates: Requirements 13.1, 13.2, 13.3, 13.4, 13.5, 13.6**
+
+### Property 14: Error Snackbar Behavior
+
+*For any* error or success event, the system should display an Error Snackbar at the bottom with appropriate styling (red accent for errors, green for success), title and description, icon, and auto-dismiss after 4 seconds.
+
+**Validates: Requirements 14.1, 14.2, 14.3, 14.4, 14.5, 14.6**
+
+### Property 15: Button Press Animation
+
+*For any* button that is tapped, the button should scale to 90-95% size with spring animation during the press.
+
+**Validates: Requirements 16.3**
+
+### Property 16: Screen Transition Animation
+
+*For any* screen navigation, the new screen should fade in with 300ms duration.
+
+**Validates: Requirements 16.4**
+
+### Property 17: Responsive Message Bubble Width
+
+*For any* screen width, message bubbles should have maximum width of 85% of screen width to prevent overly wide text.
+
+**Validates: Requirements 17.3**
+
+### Property 18: Touch Target Minimum Size
+
+*For any* interactive element (button, tap target), the element should have minimum touch target size of 44×44 pixels.
+
+**Validates: Requirements 18.1**
+
+### Property 19: Text Contrast Ratio
+
+*For any* text element, the text should have minimum contrast ratio of 4.5:1 against its background (WCAG AA compliance).
+
+**Validates: Requirements 18.3**
+
+### Property 20: Animation Frame Rate
+
+*For any* animation, the animation should maintain 60 FPS performance on target Android devices (Snapdragon 600 series or equivalent).
+
+**Validates: Requirements 16.8, 19.4**
+
+
+## Error Handling
+
+### UI Rendering Errors
+
+**Error Type**: Resource not found (color, brush, style)
+**Handling**: Provide fallback values in code-behind. Log warning with resource key. Display error snackbar to user if critical resource is missing.
+
+**Error Type**: XAML parsing error
+**Handling**: Catch XamlParseException during page load. Display error dialog with details. Fall back to minimal UI if possible.
+
+### Animation Errors
+
+**Error Type**: Composition API not available
+**Handling**: Fall back to XAML Storyboard animations. Reduce animation complexity if performance is poor.
+
+**Error Type**: Animation performance degradation
+**Handling**: Monitor frame rate. Disable non-essential animations if FPS drops below 30. Log performance metrics.
+
+### Data Binding Errors
+
+**Error Type**: Null reference in binding
+**Handling**: Use x:Bind with FallbackValue. Provide default values in ViewModel properties. Log binding errors in debug mode.
+
+**Error Type**: Type conversion error
+**Handling**: Implement IValueConverter with try-catch. Return fallback value on conversion failure.
+
+### Navigation Errors
+
+**Error Type**: Navigation to non-existent page
+**Handling**: Catch NavigationFailedException. Display error snackbar. Navigate to home screen as fallback.
+
+**Error Type**: Back navigation when stack is empty
+**Handling**: Check CanGoBack before calling GoBack(). Exit app if on root page.
+
+### Voice Interaction Errors
+
+**Error Type**: Microphone permission denied
+**Handling**: Display Permission Dialog explaining why permission is needed. Disable voice button if permanently denied.
+
+**Error Type**: Speech recognition failure
+**Handling**: Display error snackbar with retry option. Fall back to text input.
+
+**Error Type**: Voice state transition error
+**Handling**: Reset voice state to Idle. Stop all animations. Log error details.
+
+### Card Rendering Errors
+
+**Error Type**: Missing or invalid card data
+**Handling**: Display placeholder card with error message. Log data validation error.
+
+**Error Type**: Image loading failure (news thumbnails)
+**Handling**: Display fallback icon. Continue rendering rest of card.
+
+### Performance Degradation
+
+**Error Type**: Memory usage exceeds 150MB
+**Handling**: Clear message history beyond last 100 messages. Trigger garbage collection. Log memory warning.
+
+**Error Type**: UI thread blocking
+**Handling**: Move heavy operations to background thread. Display loading indicator. Timeout after 5 seconds.
+
+
+## Testing Strategy
+
+### Dual Testing Approach
+
+The testing strategy employs both unit testing and property-based testing to ensure comprehensive coverage:
+
+- **Unit tests**: Verify specific examples, edge cases, and error conditions
+- **Property tests**: Verify universal properties across all inputs
+
+Both approaches are complementary and necessary. Unit tests catch concrete bugs in specific scenarios, while property tests verify general correctness across a wide range of inputs.
+
+### Unit Testing
+
+Unit tests will focus on:
+
+1. **Specific Examples**: Concrete test cases demonstrating correct behavior
+   - Message bubble renders correctly for user message
+   - Message bubble renders correctly for AI message
+   - Quick action button sends correct query
+   - Voice state transitions correctly
+
+2. **Edge Cases**: Boundary conditions and special cases
+   - Empty message text
+   - Very long message text (>1000 characters)
+   - Rapid button taps
+   - Screen rotation during animation
+
+3. **Error Conditions**: Error handling and recovery
+   - Missing resource dictionary entries
+   - Null data in card components
+   - Navigation failures
+   - Permission denial
+
+4. **Integration Points**: Component interactions
+   - ViewModel to View data binding
+   - Navigation between screens
+   - Service integration (existing VIRA services)
+
+**Unit Test Framework**: MSTest or NUnit
+**Mocking**: Moq for service dependencies
+**UI Testing**: Uno.UITest for Android UI automation
+
+### Property-Based Testing
+
+Property tests will verify universal properties across randomized inputs:
+
+1. **UI Rendering Properties**: Visual correctness across variations
+   - Message bubbles with random roles, text, timestamps
+   - Card components with random data
+   - Quick action buttons with random configurations
+
+2. **Animation Properties**: Animation behavior across states
+   - Button press animations with random button types
+   - Voice orb animations with random state transitions
+   - Waveform animations with random audio levels
+
+3. **Layout Properties**: Responsive behavior across screen sizes
+   - Message bubble width at random screen widths (360-480px)
+   - Input area layout at random screen widths
+   - Card component layout with random content lengths
+
+4. **Interaction Properties**: User interaction correctness
+   - Button taps trigger correct actions
+   - Scroll behavior with random message counts
+   - Navigation with random navigation paths
+
+**Property Test Framework**: FsCheck (F# property testing library usable from C#)
+**Configuration**: Minimum 100 iterations per property test
+**Tagging**: Each test tagged with feature name and property number
+
+**Example Property Test Tag Format**:
+```csharp
+[TestMethod]
+[TestCategory("Feature: vira-ui-redesign, Property 1: Message Bubble Role-Based Styling")]
+public void MessageBubble_RoleBasedStyling_Property()
+{
+    // Property test implementation
+}
+```
+
+### Test Coverage Goals
+
+- **Unit Test Coverage**: 80% code coverage for ViewModels and custom controls
+- **Property Test Coverage**: All 20 correctness properties implemented as property tests
+- **UI Test Coverage**: Critical user flows (send message, voice interaction, navigation)
+- **Performance Test Coverage**: All performance requirements (render time, FPS, memory)
+
+### Testing Tools
+
+- **Unit Testing**: MSTest / NUnit
+- **Property Testing**: FsCheck
+- **UI Testing**: Uno.UITest
+- **Performance Testing**: Visual Studio Profiler, Android Profiler
+- **Accessibility Testing**: Accessibility Insights for Android
+- **Visual Regression**: Percy or Applitools (optional)
+
+### Continuous Integration
+
+All tests will run on CI pipeline:
+- Unit tests: Run on every commit
+- Property tests: Run on every commit (with reduced iteration count for speed)
+- UI tests: Run on pull requests
+- Performance tests: Run nightly on target devices
+

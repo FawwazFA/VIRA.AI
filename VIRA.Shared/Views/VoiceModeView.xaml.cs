@@ -5,6 +5,9 @@ using Microsoft.UI.Xaml.Media.Animation;
 using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using VIRA.Shared.Models;
 using VIRA.Shared.Services;
 
 namespace VIRA.Shared.Views
@@ -16,6 +19,12 @@ namespace VIRA.Shared.Views
         private bool _isListening;
         private bool _isSpeaking;
         private readonly IVoiceService? _voiceService;
+        private readonly IMessageProcessor? _processor;
+        private readonly ConversationContext _context = new();
+        private CancellationTokenSource? _turnCts;
+        private int _volumeStep = 2; // 0=senyap, 1=pelan, 2=sedang, 3=keras
+        private static readonly string[] VolumeIcons = { "🔇", "🔈", "🔉", "🔊" };
+        private static readonly string[] VolumeNames = { "Senyap", "Pelan", "Sedang", "Keras" };
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -82,10 +91,12 @@ namespace VIRA.Shared.Views
             try
             {
                 _voiceService = App.Current.Services?.GetService(typeof(IVoiceService)) as IVoiceService;
+                _processor = App.Current.Services?.GetService(typeof(IMessageProcessor)) as IMessageProcessor;
             }
             catch
             {
                 _voiceService = null;
+                _processor = null;
             }
         }
 
@@ -112,97 +123,117 @@ namespace VIRA.Shared.Views
 
         private async void StartListening()
         {
+            // Satu giliran dalam satu waktu; tekan lagi saat AI bicara = potong.
+            _turnCts?.Cancel();
+            _turnCts = new CancellationTokenSource();
+            var ct = _turnCts.Token;
+
+            if (IsSpeaking) { _voiceService?.StopAudio(); IsSpeaking = false; }
+
             IsListening = true;
             StatusMessage = "Listening...";
             Transcript = "";
-            
-            // Update waveform state
-            if (Waveform != null)
+
+            if (Waveform != null) { Waveform.IsActive = true; Waveform.IsSpeaking = false; }
+
+            if (_voiceService == null || !_voiceService.IsAvailable)
             {
-                Waveform.IsActive = true;
-                Waveform.IsSpeaking = false;
+                // Jujur: jangan berpura-pura mengenali suara.
+                Transcript = "Layanan suara belum siap. Periksa izin mikrofon dan API key di Pengaturan.";
+                StatusMessage = "Voice unavailable";
+                IsListening = false;
+                return;
             }
-            
-            // Use actual speech recognition if available
-            if (_voiceService != null && _voiceService.IsAvailable)
+
+            try
             {
-                try
+                var recognized = await _voiceService.RecognizeSpeechAsync();
+                if (ct.IsCancellationRequested) return;
+
+                if (string.IsNullOrWhiteSpace(recognized))
                 {
-                    var recognizedText = await _voiceService.RecognizeSpeechAsync();
-                    
-                    if (!string.IsNullOrWhiteSpace(recognizedText))
-                    {
-                        Transcript = recognizedText;
-                        StatusMessage = "Processing...";
-                        
-                        // Stop listening and process
-                        await System.Threading.Tasks.Task.Delay(500);
-                        StopListening();
-                        
-                        // Simulate AI response
-                        await SimulateAIResponse();
-                    }
-                    else
-                    {
-                        Transcript = "No speech detected. Please try again.";
-                        StatusMessage = "Ready";
-                        IsListening = false;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Transcript = $"Error: {ex.Message}";
-                    StatusMessage = "Error occurred";
+                    Transcript = "No speech detected. Please try again.";
+                    StatusMessage = "Ready";
                     IsListening = false;
+                    return;
+                }
+
+                Transcript = recognized.Trim();
+                await ProcessTranscriptAsync(Transcript, ct);
+            }
+            catch (OperationCanceledException) { /* dibatalkan pengguna */ }
+            catch (Exception ex)
+            {
+                Transcript = $"Error: {ex.Message}";
+                StatusMessage = "Error occurred";
+            }
+            finally
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    IsListening = false;
+                    IsSpeaking = false;
                 }
             }
-            else
+        }
+
+        /// <summary>Kirim transkrip ke prosesor pesan yang sama dengan layar chat, tampilkan & bacakan jawabannya.</summary>
+        private async Task ProcessTranscriptAsync(string text, CancellationToken ct)
+        {
+            IsListening = false;
+            if (Waveform != null) Waveform.IsActive = false;
+            StatusMessage = "Processing...";
+
+            if (_processor == null)
             {
-                // Fallback to simulation if voice service not available
-                SimulateSpeechRecognition();
+                Transcript = text + "\n\n(Pemroses pesan belum tersedia — atur API key di Pengaturan.)";
+                StatusMessage = "Ready";
+                return;
             }
+
+            string reply;
+            try
+            {
+                _context.PreviousMessages.Add(new ChatMessage { Content = text, Role = ChatMessageRole.User, Timestamp = DateTime.Now });
+                var result = await _processor.ProcessMessageAsync(text, _context);
+                ct.ThrowIfCancellationRequested();
+                reply = string.IsNullOrWhiteSpace(result?.Response) ? "Maaf, saya tidak punya jawaban untuk itu." : result.Response;
+                _context.PreviousMessages.Add(new ChatMessage { Content = reply, Role = ChatMessageRole.Assistant, Timestamp = DateTime.Now });
+                if (_context.PreviousMessages.Count > 20) _context.PreviousMessages.RemoveRange(0, _context.PreviousMessages.Count - 20);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                reply = "Maaf, terjadi kesalahan saat memproses permintaan Anda.";
+                Transcript = $"{text}\n\n{reply} ({ex.Message})";
+                StatusMessage = "Error occurred";
+                return;
+            }
+
+            Transcript = $"{text}\n\n{reply}";
+
+            if (_volumeStep == 0 || _voiceService == null)
+            {
+                StatusMessage = "Ready"; // senyap: tampilkan teks saja
+                return;
+            }
+
+            IsSpeaking = true;
+            StatusMessage = "Speaking...";
+            try { await _voiceService.SpeakAsync(reply); }
+            catch (Exception ex) { StatusMessage = $"Speech error: {ex.Message}"; return; }
+            finally { IsSpeaking = false; }
+            StatusMessage = "Ready";
         }
 
         private void StopListening()
         {
+            _turnCts?.Cancel();
+            _voiceService?.StopAudio();
             IsListening = false;
-            StatusMessage = "Processing...";
-            
-            // Update waveform state
-            if (Waveform != null)
-            {
-                Waveform.IsActive = false;
-            }
-            
-            // TODO: Process the transcript and get AI response
-        }
-
-        private async void SimulateSpeechRecognition()
-        {
-            // Simulate speech recognition for demo purposes
-            await System.Threading.Tasks.Task.Delay(2000);
-            
-            if (IsListening)
-            {
-                Transcript = "What's the weather like today?";
-                await System.Threading.Tasks.Task.Delay(1000);
-                StopListening();
-                
-                // Simulate AI response
-                await SimulateAIResponse();
-            }
-        }
-        
-        private async System.Threading.Tasks.Task SimulateAIResponse()
-        {
-            // Simulate AI speaking
-            IsSpeaking = true;
-            StatusMessage = "Speaking...";
-            
-            await System.Threading.Tasks.Task.Delay(3000);
-            
             IsSpeaking = false;
             StatusMessage = "Ready";
+            if (Waveform != null) { Waveform.IsActive = false; Waveform.IsSpeaking = false; }
         }
 
         private void UpdateVoiceButtonState()
@@ -324,10 +355,13 @@ namespace VIRA.Shared.Views
             }
         }
 
+        /// <summary>Siklus tingkat suara: Sedang → Keras → Senyap → Pelan → Sedang. Senyap = jawaban hanya teks.</summary>
         private void OnVolumeClick(object sender, RoutedEventArgs e)
         {
-            // TODO: Implement volume control
-            StatusMessage = "Volume control not yet implemented";
+            _volumeStep = (_volumeStep + 1) % VolumeIcons.Length;
+            if (_volumeStep == 0) _voiceService?.StopAudio(); // senyap: hentikan yang sedang diputar
+            if (VolumeButton?.Content is TextBlock tb) tb.Text = VolumeIcons[_volumeStep];
+            StatusMessage = $"Suara: {VolumeNames[_volumeStep]}";
         }
 
         private void OnPropertyChanged([CallerMemberName] string propertyName = null)

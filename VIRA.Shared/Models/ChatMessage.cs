@@ -24,6 +24,11 @@ public class ChatMessage
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string Content { get; set; } = string.Empty;
     public ChatMessageRole Role { get; set; }
+    public bool IsUser
+    {
+        get => Role == ChatMessageRole.User;
+        set => Role = value ? ChatMessageRole.User : ChatMessageRole.Assistant;
+    }
     public MessageType Type { get; set; } = MessageType.Text;
     public DateTime Timestamp { get; set; } = DateTime.Now;
     public bool IsVoiceGenerated { get; set; }

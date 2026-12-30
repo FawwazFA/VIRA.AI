@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net8.0-android</TargetFrameworks>
+  <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
@@ -22,8 +22,8 @@
     </PackageReference>
   </ItemGroup>
 
-  <!-- Exclude test files from Android builds -->
-  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-android'">
+  <!-- Exclude test files from main library build -->
+  <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
     <None Include="Tests\**\*.cs" />
   </ItemGroup>

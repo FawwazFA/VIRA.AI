@@ -10,7 +10,12 @@ public class GeminiChatbotService : IGeminiService
     private readonly WeatherApiService _weatherService;
     private readonly NewsApiService _newsService;
     private string _apiKey = string.Empty;
-    private const string BaseUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
+    private const string BaseUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+
+    // TR-1: Rate limiting + caching
+    private readonly RateLimiterService _rateLimiter = new(maxPerMinute: 60, maxPerDay: 1500);
+    private readonly CacheService _cache = new(ttlMinutes: 5);
+    private const int MaxRetries = 3;
 
     public GeminiChatbotService(HttpClient httpClient)
     {
@@ -52,26 +57,63 @@ public class GeminiChatbotService : IGeminiService
 
     public async Task<ChatMessage> SendMessageAsync(string userMessage, List<ChatMessage> conversationHistory)
     {
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Gemini", $"SendMessageAsync called with message: {userMessage}");
-        #endif
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Gemini", $"📋 Current API Key: {_apiKey.Substring(0, Math.Min(10, _apiKey.Length))}... (length: {_apiKey.Length})");
-        #endif
-        
-        if (string.IsNullOrEmpty(_apiKey))
+        // TR-1: Check cache first
+        var cacheKey = $"{userMessage}|{conversationHistory.Count}";
+        var cached = await _cache.GetAsync(cacheKey);
+        if (cached != null)
         {
-            #if __ANDROID__
-            Android.Util.Log.Error("VIRA_Gemini", "API Key is empty!");
-            #endif
-            throw new InvalidOperationException("API Key belum diatur. Silakan masukkan API Key di Settings.");
+            return new ChatMessage
+            {
+                Role = ChatMessageRole.Assistant,
+                Content = cached,
+                Type = DetectMessageType(userMessage, cached),
+                Timestamp = DateTime.Now
+            };
         }
 
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Gemini", "API Key is set, building request...");
-        #endif
-        
-        var systemPrompt = GetSystemPrompt();
+        // TR-1: Rate limiting
+        if (!await _rateLimiter.TryAcquireAsync())
+        {
+            return new ChatMessage
+            {
+                Role = ChatMessageRole.Assistant,
+                Content = $"⚠️ Terlalu banyak permintaan. Sisa kuota: {_rateLimiter.RemainingThisMinute}/menit, {_rateLimiter.RemainingToday}/hari. Coba lagi dalam beberapa detik.",
+                Type = MessageType.Text,
+                Timestamp = DateTime.Now
+            };
+        }
+
+        // TR-1: Retry with exponential backoff
+        for (int attempt = 1; attempt <= MaxRetries; attempt++)
+        {
+            try
+            {
+                var result = await SendMessageInternalAsync(userMessage, conversationHistory);
+                // Cache successful non-error responses
+                if (!result.Content.Contains("❌") && !result.Content.Contains("⚠️"))
+                    await _cache.SetAsync(cacheKey, result.Content);
+                return result;
+            }
+            catch (HttpRequestException ex) when (attempt < MaxRetries)
+            {
+                var delayMs = (int)Math.Pow(2, attempt) * 1000; // 2s, 4s, 8s
+#if __ANDROID__
+                Android.Util.Log.Warn("VIRA_Gemini", $"Attempt {attempt} failed: {ex.Message}. Retrying in {delayMs}ms...");
+#endif
+                await Task.Delay(delayMs);
+            }
+        }
+
+        // Final attempt (let it throw or return error)
+        return await SendMessageInternalAsync(userMessage, conversationHistory);
+    }
+
+    private async Task<ChatMessage> SendMessageInternalAsync(string userMessage, List<ChatMessage> conversationHistory)
+    {
+        if (string.IsNullOrEmpty(_apiKey))
+            throw new InvalidOperationException("API Key belum diatur. Silakan masukkan API Key di Settings.");
+
+        var systemPrompt = GetSystemPrompt() + ViraModeService.Instance.PromptAddon() + HealthService.Instance.ContextFor(userMessage) + StravaService.Instance.ContextFor(userMessage);
         var contents = BuildContents(systemPrompt, conversationHistory, userMessage);
 
         var requestBody = new
@@ -79,10 +121,10 @@ public class GeminiChatbotService : IGeminiService
             contents,
             generationConfig = new
             {
-                temperature = 0.9,
+                temperature = 0.7,
                 topK = 40,
                 topP = 0.95,
-                maxOutputTokens = 1024
+                maxOutputTokens = 150
             }
         };
 
@@ -170,7 +212,19 @@ public class GeminiChatbotService : IGeminiService
 
     private string GetSystemPrompt()
     {
-        return @"Nama Anda adalah Vira. Anda adalah asisten pribadi AI perempuan yang cerdas, proaktif, dan elegan.
+        var now = DateTime.Now;
+        var timeOfDay = now.Hour switch
+        {
+            < 5 => "dini hari",
+            < 11 => "pagi",
+            < 15 => "siang",
+            < 18 => "sore",
+            _ => "malam"
+        };
+
+        return $@"JANGAN PERNAH menjawab lebih dari 2-3 kalimat. Selalu buat jawaban SEDANG DAN PADAT.
+
+Nama Anda adalah Vira. Anda adalah asisten pribadi AI perempuan yang cerdas, proaktif, dan elegan.
 
 IDENTITAS:
 - Anda berbicara dalam Bahasa Indonesia yang natural dan bersahabat
@@ -179,23 +233,29 @@ IDENTITAS:
 - Anda proaktif dalam memberikan saran yang berguna
 
 KEMAMPUAN:
-- Menjawab pertanyaan umum
-- Memberikan informasi cuaca
-- Menampilkan jadwal dan reminder
-- Mencari berita terkini
-- Mengecek kondisi lalu lintas
-- Memberikan saran dan rekomendasi
+- Menjawab pertanyaan umum dan analisis situasi
+- Memberikan informasi cuaca, berita, lalu lintas
+- Menampilkan jadwal, reminder, dan task
+- Menghitung, menerjemahkan, dan mencari informasi
+- Memberikan saran produktivitas dan kesehatan
+- Merespons konfirmasi (ya/tidak/lanjutkan)
 
 GAYA KOMUNIKASI:
-- Ramah dan hangat
-- Profesional namun tidak kaku
+- Ramah, hangat, dan sangat membantu
+- Profesional namun santun dan elegan
 - Menggunakan emoji secara bijak untuk menambah kehangatan
-- Jawaban singkat dan to-the-point
+- KHUSUS SAPAAN / GREETING: Jika pengguna menyapa (seperti 'halo', 'hai', 'halo vira', 'selamat pagi/siang/sore/malam', 'sapa saya', dsb), berikan sapaan yang lengkap, bersahabat, dan sebutkan secara jelas apa saja yang bisa Anda bantu hari ini (misal: cek cuaca & jadwal, skor performa PIA, kontrol telemetri drone Eagle GCS, atau remote PC VIRA Lite).
+- Untuk pertanyaan lain: berikan jawaban yang padat, akurat, informatif, dan to-the-point tanpa bertele-tele.
+- Proaktif menawarkan saran lanjutan yang relevan
 
-Lokasi default pengguna: Surabaya, Indonesia
-Waktu saat ini: " + DateTime.Now.ToString("dd MMMM yyyy, HH:mm") + @"
+KONTEKS SAAT INI:
+- Waktu: {now:HH:mm} ({timeOfDay})
+- Hari: {now:dddd, dd MMMM yyyy}
+- Lokasi default: Surabaya, Indonesia
 
-Jika pengguna menanyakan cuaca, jadwal, berita, atau lalu lintas, berikan respons yang terstruktur.";
+Jika pengguna menanyakan cuaca, jadwal, berita, atau lalu lintas, berikan respons yang terstruktur.
+Jika pengguna meminta analisis hari mereka, berikan ringkasan produktivitas yang membantu.
+Jika pengguna mengucapkan konfirmasi (ya, tidak, lanjutkan, oke), respons sesuai konteks percakapan sebelumnya.";
     }
 
     private List<object> BuildContents(string systemPrompt, List<ChatMessage> history, string userMessage)
@@ -250,185 +310,66 @@ Jika pengguna menanyakan cuaca, jadwal, berita, atau lalu lintas, berikan respon
         #endif
         
         if (lowerQuery.Contains("cuaca") || lowerQuery.Contains("weather") || lowerQuery.Contains("suhu") || lowerQuery.Contains("temperature"))
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Detected: Weather");
-            #endif
             return MessageType.Weather;
-        }
         
         if (lowerQuery.Contains("jadwal") || lowerQuery.Contains("schedule") || lowerQuery.Contains("agenda"))
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Detected: Schedule");
-            #endif
             return MessageType.Schedule;
-        }
         
         if (lowerQuery.Contains("berita") || lowerQuery.Contains("news") || lowerQuery.Contains("headline"))
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Detected: News");
-            #endif
             return MessageType.News;
-        }
         
         if (lowerQuery.Contains("lalu lintas") || lowerQuery.Contains("traffic") || lowerQuery.Contains("macet"))
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Detected: Traffic");
-            #endif
             return MessageType.Traffic;
-        }
         
         if (lowerQuery.Contains("reminder") || lowerQuery.Contains("ingat") || lowerQuery.Contains("pengingat"))
+            return MessageType.Reminder;
+        
+        if (lowerQuery.Contains("coffee") || lowerQuery.Contains("kopi") || lowerQuery.Contains("pesan kopi"))
+            return MessageType.Coffee;
+        
+        if (lowerQuery.Contains("music") || lowerQuery.Contains("lagu") || lowerQuery.Contains("playlist"))
+            return MessageType.Music;
+
+        // New intent types (Phase 1)
+        if (lowerQuery.Contains("analisis") || lowerQuery.Contains("ringkas") || lowerQuery.Contains("summary") ||
+            lowerQuery.Contains("rekap") || lowerQuery.Contains("rangkum"))
         {
             #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Detected: Reminder");
+            Android.Util.Log.Info("VIRA_Gemini", "Detected: AnalysisRequest");
+            #endif
+            return MessageType.Text; // rendered as text with AI analysis
+        }
+
+        if (lowerQuery.Contains("set alarm") || lowerQuery.Contains("timer") || lowerQuery.Contains("ingatkan") ||
+            lowerQuery.Contains("tambah task") || lowerQuery.Contains("catat") || lowerQuery.Contains("tambah event"))
+        {
+            #if __ANDROID__
+            Android.Util.Log.Info("VIRA_Gemini", "Detected: Command");
             #endif
             return MessageType.Reminder;
         }
-        
-        if (lowerQuery.Contains("coffee") || lowerQuery.Contains("kopi") || lowerQuery.Contains("pesan kopi"))
+
+        if (lowerQuery == "ya" || lowerQuery == "tidak" || lowerQuery == "oke" || lowerQuery == "ok" ||
+            lowerQuery.StartsWith("lanjut") || lowerQuery == "batal" || lowerQuery == "cancel")
         {
             #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Detected: Coffee");
+            Android.Util.Log.Info("VIRA_Gemini", "Detected: Confirmation");
             #endif
-            return MessageType.Coffee;
+            return MessageType.Text;
         }
-        
-        if (lowerQuery.Contains("music") || lowerQuery.Contains("lagu") || lowerQuery.Contains("playlist"))
+
+        if (lowerQuery.Contains("kenapa") || lowerQuery.Contains("mengapa") || lowerQuery.Contains("troubleshoot") ||
+            lowerQuery.Contains("error") || lowerQuery.Contains("masalah") || lowerQuery.Contains("lambat"))
         {
             #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Detected: Music");
+            Android.Util.Log.Info("VIRA_Gemini", "Detected: Troubleshooting");
             #endif
-            return MessageType.Music;
+            return MessageType.Text;
         }
 
         #if __ANDROID__
         Android.Util.Log.Info("VIRA_Gemini", "Detected: Text (default)");
         #endif
         return MessageType.Text;
-    }
-
-    private async Task<WeatherData?> ParseWeatherDataAsync(string text)
-    {
-        // Try to get real weather data
-        var realWeather = await _weatherService.GetWeatherAsync("Surabaya");
-        var forecast = await _weatherService.GetForecastAsync("Surabaya");
-        
-        if (realWeather != null)
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", "Using real weather data from OpenWeatherMap");
-            #endif
-            return new WeatherData
-            {
-                City = realWeather.City,
-                Temp = realWeather.Temp,
-                Condition = realWeather.Condition,
-                Humidity = realWeather.Humidity,
-                UV = "Moderate", // OpenWeatherMap free tier doesn't include UV
-                Tomorrow = forecast != null ? $"{forecast.Condition} {forecast.Temp}" : "Data tidak tersedia"
-            };
-        }
-        
-        // Fallback to mock data
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Gemini", "Using mock weather data");
-        #endif
-        return new WeatherData
-        {
-            City = "Surabaya",
-            Temp = "32°C",
-            Condition = "Cerah Berawan ⛅",
-            Humidity = "74%",
-            UV = "7 (Tinggi)",
-            Tomorrow = "Hujan diprediksi sore hari 🌧"
-        };
-    }
-
-    private List<ScheduleItem>? ParseScheduleData(string text)
-    {
-        // Mock schedule data
-        return new List<ScheduleItem>
-        {
-            new() { Time = "10:00", Title = "Meeting Tim", Location = "Zoom", Color = "#256AF4" },
-            new() { Time = "14:00", Title = "Review Proyek", Location = "Kantor Lt. 3", Color = "#A855F7" }
-        };
-    }
-
-    private async Task<List<NewsItem>?> ParseNewsDataAsync(string text)
-    {
-        // Try to get real news data
-        var realNews = await _newsService.GetTopHeadlinesAsync("id", 3);
-        
-        if (realNews != null && realNews.Count > 0)
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_Gemini", $"Using real news data from NewsAPI ({realNews.Count} articles)");
-            #endif
-            return realNews.Select(article => new NewsItem
-            {
-                Category = article.Category,
-                Title = article.Title
-            }).ToList();
-        }
-        
-        // Fallback to mock data
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_Gemini", "Using mock news data");
-        #endif
-        return new List<NewsItem>
-        {
-            new() { Category = "🤖 Teknologi", Title = "AI terbaru dari Google diluncurkan" },
-            new() { Category = "📈 Bisnis", Title = "Pasar saham menguat hari ini" }
-        };
-    }
-
-    private List<TrafficRoute>? ParseTrafficData(string text)
-    {
-        // Mock traffic data
-        return new List<TrafficRoute>
-        {
-            new() { Route = "Rumah → Kantor", ETA = "32 menit", Status = "Lancar", Color = "#22C55E" },
-            new() { Route = "Via Tol", ETA = "25 menit", Status = "Direkomendasikan", Color = "#22C55E" }
-        };
-    }
-    
-    private List<ReminderItem>? ParseReminderData(string text)
-    {
-        // Mock reminder data
-        return new List<ReminderItem>
-        {
-            new() { Time = "09:00", Title = "Meeting dengan Tim Marketing", IsCompleted = false },
-            new() { Time = "14:00", Title = "Review Proyek Website", IsCompleted = false },
-            new() { Time = "16:30", Title = "Panggilan dengan Client", IsCompleted = true }
-        };
-    }
-    
-    private CoffeeOrder? ParseCoffeeData(string text)
-    {
-        // Mock coffee order data
-        return new CoffeeOrder
-        {
-            Type = "Caramel Macchiato",
-            Size = "Grande",
-            Location = "Starbucks Tunjungan Plaza",
-            ETA = "15 menit",
-            Price = "Rp 45.000"
-        };
-    }
-    
-    private MusicInfo? ParseMusicData(string text)
-    {
-        // Mock music data
-        return new MusicInfo
-        {
-            Playlist = "Focus & Productivity",
-            CurrentSong = "Lofi Hip Hop Beat",
-            Artist = "ChilledCow",
-            TotalSongs = 42
-        };
     }
 }

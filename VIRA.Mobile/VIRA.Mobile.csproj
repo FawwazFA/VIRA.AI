@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-android</TargetFramework>
-    <OutputType>Exe</OutputType>
+    <TargetFrameworks Condition="'$(AndroidSdkDirectory)' != '' or '$(ANDROID_HOME)' != ''">net9.0;net8.0-android</TargetFrameworks>
+    <TargetFrameworks Condition="'$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' == ''">net9.0</TargetFrameworks>
+    <OutputType Condition="'$(TargetFramework)' == 'net8.0-android'">Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>com.vira.assistant</ApplicationId>
@@ -11,13 +12,56 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Core Microsoft Extensions -->
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="8.0.1" />
+
+    <!-- JSON -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-    <PackageReference Include="Xamarin.AndroidX.AppCompat" Version="1.6.1.7" />
-    <PackageReference Include="Xamarin.AndroidX.RecyclerView" Version="1.3.2.2" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
   </ItemGroup>
 
-  <ItemGroup>
+  <!-- NAudio for desktop audio recording & playback (Windows, Linux, macOS) -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <!-- AndroidX packages and Android-specific files — only for Android target -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-android'">
+    <PackageReference Include="Xamarin.AndroidX.AppCompat" Version="1.6.1.7" />
+    <PackageReference Include="Xamarin.AndroidX.RecyclerView" Version="1.3.2.2" />
+    <PackageReference Include="Xamarin.AndroidX.Core" Version="1.12.0.4" />
+    <PackageReference Include="Xamarin.AndroidX.Activity" Version="1.8.2.1" />
+    <PackageReference Include="Xamarin.AndroidX.Fragment" Version="1.6.2.2" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-android'">
     <AndroidResource Include="Resources\**\*.xml" />
+    <AndroidResource Include="Resources\mipmap-mdpi\*.png" />
+    <AndroidResource Include="Resources\mipmap-hdpi\*.png" />
+    <AndroidResource Include="Resources\mipmap-xhdpi\*.png" />
+    <AndroidResource Include="Resources\mipmap-xxhdpi\*.png" />
+    <AndroidResource Include="Resources\mipmap-xxxhdpi\*.png" />
+  </ItemGroup>
+
+  <!-- Exclude Android-specific source files when building for net9.0 (host/test) -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+    <Compile Remove="Activities\**\*.cs" />
+    <!-- Exclude Android-only services, but keep DesktopAudioRecorder + DesktopClapAudioSource -->
+    <Compile Remove="Services\AndroidAudioRecorder.cs" />
+    <Compile Remove="Services\AndroidClapAudioSource.cs" />
+    <Compile Remove="Services\BatteryAnalysisService.cs" />
+    <Compile Remove="Services\BatteryUpdateReceiver.cs" />
+    <Compile Remove="Services\BootReceiver.cs" />
+    <Compile Remove="Views\**\*.cs" />
+    <Compile Remove="ViewModels\**\*.cs" />
+    <Compile Remove="App.cs" />
+    <Compile Remove="SharedServices\ConversationManager.cs" />
+    <Compile Remove="SharedServices\ConversationStorageService.cs" />
+    <Compile Remove="SharedServices\ProviderConfigManager.cs" />
+    <Compile Remove="Utils\MigrationManager.cs" />
+    <Compile Remove="Utils\StatsTracker.cs" />
   </ItemGroup>
 </Project>

@@ -9,9 +9,15 @@ public class WeatherApiService
     private const string BaseUrl = "https://api.openweathermap.org/data/2.5";
     private string _apiKey = string.Empty;
 
+    // Existing constructor for DI
     public WeatherApiService(HttpClient httpClient)
     {
         _httpClient = httpClient;
+    }
+
+    // Parameterless constructor for legacy tests
+    public WeatherApiService() : this(new HttpClient())
+    {
     }
 
     public void SetApiKey(string apiKey)
@@ -43,7 +49,7 @@ public class WeatherApiService
             }
 
             var data = await response.Content.ReadFromJsonAsync<JsonElement>();
-            
+
             return new WeatherResponse
             {
                 City = data.GetProperty("name").GetString() ?? city,
@@ -79,7 +85,7 @@ public class WeatherApiService
 
             var data = await response.Content.ReadFromJsonAsync<JsonElement>();
             var list = data.GetProperty("list");
-            
+
             if (list.GetArrayLength() > 0)
             {
                 var tomorrow = list[7]; // ~24 hours ahead

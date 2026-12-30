@@ -7,7 +7,10 @@ public class WeatherApiService
 {
     private readonly HttpClient _httpClient;
     private const string BaseUrl = "https://api.openweathermap.org/data/2.5";
-    private string _apiKey = string.Empty;
+    private string _ownKey = string.Empty;
+    /// <summary>Kunci bersama (diisi dari pengaturan) untuk instance yang dibuat tanpa SetApiKey.</summary>
+    public static string DefaultKey { get; set; } = string.Empty;
+    private string _apiKey => string.IsNullOrEmpty(_ownKey) ? DefaultKey : _ownKey;
 
     public WeatherApiService(HttpClient httpClient)
     {
@@ -16,7 +19,7 @@ public class WeatherApiService
 
     public void SetApiKey(string apiKey)
     {
-        _apiKey = apiKey;
+        _ownKey = apiKey ?? string.Empty;
     }
 
     public async Task<WeatherResponse?> GetWeatherAsync(string city = "Surabaya")
@@ -24,7 +27,7 @@ public class WeatherApiService
         if (string.IsNullOrEmpty(_apiKey))
         {
 #if __ANDROID__
-            Android.Util.Log.Warn("VIRA_Weather", "OpenWeatherMap API Key not set, using mock data");
+            Android.Util.Log.Warn("VIRA_Weather", "No API key — tidak ada data cuaca");
 #endif
             return null;
         }
@@ -37,7 +40,7 @@ public class WeatherApiService
             if (!response.IsSuccessStatusCode)
             {
 #if __ANDROID__
-                Android.Util.Log.Error("VIRA_Weather", $"API Error: {response.StatusCode}");
+                Android.Util.Log.Warn("VIRA_Weather", $"API Error: {response.StatusCode} — tidak ada data cuaca");
 #endif
                 return null;
             }
@@ -58,7 +61,7 @@ public class WeatherApiService
         catch (Exception ex)
         {
 #if __ANDROID__
-            Android.Util.Log.Error("VIRA_Weather", $"Exception: {ex.Message}");
+            Android.Util.Log.Warn("VIRA_Weather", $"Request failed: {ex.Message} — tidak ada data cuaca");
 #endif
             return null;
         }

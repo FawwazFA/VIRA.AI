@@ -22,6 +22,7 @@ import { LoadingIndicator } from '../components/ui/LoadingIndicator';
 import { WeatherCard } from '../components/cards/WeatherCard';
 import { NewsCard } from '../components/cards/NewsCard';
 import { ScheduleCard } from '../components/cards/ScheduleCard';
+import { ViraIcon } from '../components/ViraLogo';
 
 import { PermissionRationaleDialog } from '../components/ui/PermissionRationaleDialog';
 import { ContactDisambiguationDialog, Contact } from '../components/ui/ContactDisambiguationDialog';
@@ -476,9 +477,12 @@ export default function MainChat() {
         </div>
 
         <div className="flex flex-col items-center gap-0.5">
-          <h1 className="text-[17px] font-semibold text-white/90 tracking-tight leading-none">
-            {greeting}
-          </h1>
+          <div className="flex items-center gap-2">
+            <ViraIcon size={20} />
+            <h1 className="text-[17px] font-semibold text-white/90 tracking-tight leading-none">
+              {greeting}
+            </h1>
+          </div>
           <div className="flex items-center gap-1.5">
             <div className="w-1.5 h-1.5 rounded-full bg-[#6366f1]" />
             <span className="text-[11px] text-slate-500 tracking-wide">Vira AI</span>

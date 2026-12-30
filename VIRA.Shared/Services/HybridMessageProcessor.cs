@@ -14,7 +14,7 @@ public class HybridMessageProcessor : IMessageProcessor
     private readonly IGeminiService _groqService;
     private readonly IGeminiService _openaiService;
     private readonly IPreferencesService _preferencesService;
-    private const float CONFIDENCE_THRESHOLD = 0.8f;
+    public const float CONFIDENCE_THRESHOLD = 0.8f;
 
     public HybridMessageProcessor(
         RuleBasedProcessor ruleBasedProcessor,
@@ -29,6 +29,16 @@ public class HybridMessageProcessor : IMessageProcessor
         _openaiService = openaiService;
         _preferencesService = preferencesService;
     }
+
+    public HybridMessageProcessor(RuleBasedProcessor ruleBasedProcessor,
+                               IPreferencesService preferencesService)
+        : this(ruleBasedProcessor,
+               new NullGeminiService(),
+               new NullGeminiService(),
+               new NullGeminiService(),
+               preferencesService)
+    { }
+
 
     /// <summary>
     /// Process a message using hybrid two-stage approach:
@@ -217,13 +227,34 @@ public class HybridMessageProcessor : IMessageProcessor
             );
         }
         
-        // Return AI-enhanced result
+        // Ambil tag [ACTION:...] bila AI menyertakannya, lalu bersihkan dari teks balasan.
+        var (text, action) = ExtractActionTag(aiResponse.Content);
+
         return new AIEnhancedResult(
-            response: aiResponse.Content,
-            action: null, // TODO: Extract actions from AI response
+            response: text,
+            action: action,
             provider: config.Provider
         );
     }
+
+    /// <summary>
+    /// Pisahkan tag <c>[ACTION:TYPE:target:arg]</c> dari balasan AI.
+    /// Mengembalikan teks tanpa tag beserta isi tag (null bila tidak ada).
+    /// </summary>
+    public static (string Text, string? Action) ExtractActionTag(string? content)
+    {
+        var raw = content ?? string.Empty;
+        var m = ActionTag.Match(raw);
+        if (!m.Success) return (raw, null);
+        // Rapikan spasi ganda yang tertinggal setelah tag dibuang.
+        var text = System.Text.RegularExpressions.Regex.Replace(
+            ActionTag.Replace(raw, " "), @"\s{2,}", " ").Trim();
+        var action = m.Groups["act"].Value.Trim();
+        return (text, action.Length == 0 ? null : action);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ActionTag =
+        new(@"\[ACTION:(?<act>[^\]]+)\]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
     /// Generate helpful message when AI is not configured

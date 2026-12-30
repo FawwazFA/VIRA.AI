@@ -226,6 +226,23 @@
 - AC-15.7: User dapat membuka Settings app
 - AC-15.8: Sistem meminta permission yang diperlukan
 
+### US-16: Online API Configuration
+**As a** user who wants to use my own AI API  
+**I want** to configure VIRA with my Groq, Gemini, or OpenAI API key  
+**So that** I can use my preferred AI service and control my usage costs
+
+**Acceptance Criteria:**
+- AC-16.1: User dapat memilih AI provider (Groq, Gemini, OpenAI)
+- AC-16.2: User dapat memasukkan API key untuk provider yang dipilih
+- AC-16.3: Sistem memvalidasi API key sebelum menyimpan
+- AC-16.4: API key disimpan secara aman di Android Keystore
+- AC-16.5: User dapat mengganti API key kapan saja
+- AC-16.6: User dapat melihat status koneksi API (connected/error)
+- AC-16.7: Sistem memberikan error message yang jelas jika API key invalid
+- AC-16.8: Sistem memberikan informasi quota/limit jika tersedia
+- AC-16.9: User dapat test koneksi API sebelum menyimpan
+- AC-16.10: Fallback ke rule-based responses jika API tidak tersedia
+
 ---
 
 ## 🎨 Feature Mapping: PIA → VIRA
@@ -323,7 +340,10 @@
 - **NotificationManager**: Handles proactive notifications
 
 #### 3. Core Services
-- **LLMService**: Interface to Gemini/Groq for complex queries
+- **LLMService**: Interface to Gemini/Groq/OpenAI for complex queries
+  - Supports multiple AI providers (user-configurable)
+  - Automatic fallback to rule-based if API unavailable
+  - API key management and validation
 - **TTSService**: Text-to-speech via ElevenLabs
 - **WeatherService**: Weather data from OpenWeatherMap
 - **NewsService**: News headlines from NewsAPI
@@ -397,7 +417,98 @@
 
 ---
 
-## 🧠 Feature 3: Hybrid Message Processing
+## 🧠 Feature 3: Online AI Integration
+
+### Supported AI Providers
+
+#### 3.1 Groq API
+**Endpoint**: `https://api.groq.com/openai/v1/chat/completions`
+**Models**:
+- `llama-3.3-70b-versatile` (Recommended - Fast & Smart)
+- `llama-3.1-70b-versatile`
+- `mixtral-8x7b-32768`
+
+**Features**:
+- Ultra-fast inference (< 1 second)
+- High quality responses
+- Good Indonesian language support
+- Free tier available
+
+**Configuration**:
+```json
+{
+  "provider": "groq",
+  "apiKey": "gsk_...",
+  "model": "llama-3.3-70b-versatile",
+  "temperature": 0.9,
+  "maxTokens": 1024
+}
+```
+
+#### 3.2 Google Gemini API
+**Endpoint**: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent`
+**Models**:
+- `gemini-2.0-flash` (Recommended - Fast & Multimodal)
+- `gemini-1.5-pro`
+- `gemini-1.5-flash`
+
+**Features**:
+- Excellent Indonesian language support
+- Multimodal capabilities (text, image, audio)
+- Large context window
+- Free tier available
+
+**Configuration**:
+```json
+{
+  "provider": "gemini",
+  "apiKey": "AIza...",
+  "model": "gemini-2.0-flash",
+  "temperature": 0.9,
+  "maxTokens": 1024
+}
+```
+
+#### 3.3 OpenAI API
+**Endpoint**: `https://api.openai.com/v1/chat/completions`
+**Models**:
+- `gpt-4o` (Recommended - Most capable)
+- `gpt-4o-mini` (Fast & Cost-effective)
+- `gpt-3.5-turbo`
+
+**Features**:
+- State-of-the-art language understanding
+- Excellent reasoning capabilities
+- Good Indonesian support
+- Paid service (no free tier)
+
+**Configuration**:
+```json
+{
+  "provider": "openai",
+  "apiKey": "sk-...",
+  "model": "gpt-4o-mini",
+  "temperature": 0.9,
+  "maxTokens": 1024
+}
+```
+
+### API Selection Strategy
+
+**Priority Order**:
+1. User-configured API (if valid and available)
+2. Fallback to rule-based processing
+3. Show error message with troubleshooting steps
+
+**Error Handling**:
+- Invalid API Key → Show setup instructions
+- Quota Exceeded → Suggest waiting or upgrading
+- Network Error → Fallback to rule-based
+- Timeout → Retry once, then fallback
+
+---
+
+## 🧠 Feature 4: Hybrid Message Processing
 
 ### Rule-Based Patterns (60+ patterns)
 
@@ -445,9 +556,38 @@
 - **Explanations**: "Mengapa saya harus tidur lebih awal?"
 - **Recommendations**: "Apa yang harus saya lakukan hari ini?"
 
+### Hybrid Processing Flow
+
+```
+User Input
+    ↓
+Rule-Based Pattern Matching
+    ↓
+Match Found? ──Yes──→ Execute Rule-Based Response
+    ↓ No
+    ↓
+Check API Configuration
+    ↓
+API Configured? ──No──→ Show "Unknown Command" + Help
+    ↓ Yes
+    ↓
+Send to AI API (Groq/Gemini/OpenAI)
+    ↓
+API Success? ──No──→ Fallback to Rule-Based or Error
+    ↓ Yes
+    ↓
+Return AI Response
+```
+
+**Benefits**:
+- Fast responses for common queries (rule-based)
+- Intelligent responses for complex queries (AI)
+- Offline capability (rule-based fallback)
+- Cost-effective (minimize API calls)
+
 ---
 
-## 🔊 Feature 4: Premium Text-to-Speech
+## 🔊 Feature 5: Premium Text-to-Speech
 
 ### ElevenLabs Integration
 - **Voice**: Rachel (female, professional, warm)
@@ -472,7 +612,7 @@
 
 ---
 
-## 🎯 Feature 5: Smart Quick Actions
+## 🎯 Feature 6: Smart Quick Actions
 
 ### Default Quick Actions (8 buttons)
 1. **📊 Status**: "status hari ini" - Daily overview
@@ -492,7 +632,7 @@
 
 ---
 
-## 📊 Feature 6: Activity Analysis (Optional)
+## 📊 Feature 7: Activity Analysis (Optional)
 
 ### Daily Metrics
 - **Task Completion Rate**: Percentage of completed tasks
@@ -515,7 +655,7 @@
 
 ---
 
-## 🚨 Feature 7: Proactive Notifications
+## 🚨 Feature 8: Proactive Notifications
 
 ### Context-Aware Alerts
 - **Morning Briefing**: Weather, schedule, news (8:00 AM)
@@ -533,7 +673,7 @@
 
 ---
 
-## 🔐 Feature 8: Privacy & Security
+## 🔐 Feature 9: Privacy & Security
 
 ### Data Privacy
 - **Local Storage**: All personal data stored locally on device
@@ -542,9 +682,11 @@
 - **No Tracking**: No analytics or tracking without consent
 
 ### API Key Security
-- **Secure Storage**: API keys stored in Android Keystore
-- **No Logging**: API keys never logged or exposed
+- **Secure Storage**: API keys stored in Android Keystore (encrypted)
+- **No Logging**: API keys never logged or exposed in logs
 - **User Control**: User can view/edit/delete API keys anytime
+- **Validation**: API keys validated before storage
+- **Multiple Providers**: Support for multiple API providers simultaneously
 
 ### Permissions
 - **Minimal Permissions**: Only request necessary permissions

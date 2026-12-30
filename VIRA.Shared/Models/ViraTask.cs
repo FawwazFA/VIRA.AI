@@ -11,9 +11,14 @@ public class ViraTask
     public string Id { get; set; }
     
     /// <summary>
-    /// Task title/description
+    /// Task title
     /// </summary>
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Task description
+    /// </summary>
+    public string Description { get; set; } = string.Empty;
     
     /// <summary>
     /// Whether the task is completed
@@ -48,10 +53,12 @@ public class ViraTask
         Priority = TaskPriority.MEDIUM;
     }
 
-    public ViraTask(string title, TaskPriority priority = TaskPriority.MEDIUM, DateTime? dueDate = null)
+    // Parameterized constructor with optional description
+    public ViraTask(string title, TaskPriority priority = TaskPriority.MEDIUM, DateTime? dueDate = null, string description = "")
     {
         Id = Guid.NewGuid().ToString();
         Title = title;
+        Description = description;
         IsCompleted = false;
         CreatedAt = DateTime.Now;
         Priority = priority;

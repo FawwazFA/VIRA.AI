@@ -23,7 +23,10 @@ public class ConversationContext
     /// <summary>
     /// Current date and time
     /// </summary>
-    public DateTime CurrentTime { get; set; }
+    public DateTime Timestamp { get; set; } = DateTime.Now;
+    public DateTime CurrentTime { get; set; } = DateTime.Now;
+    public string UserName { get; set; } = string.Empty;
+    public string DeviceInfo { get; set; } = string.Empty;
     
     /// <summary>
     /// User's current location (if available)

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Default: HTTP tanpa enkripsi DITOLAK; hanya sertifikat sistem yang dipercaya (bukan sertifikat yang dipasang pengguna).
+  Pengecualian HTTP terbatas pada server VIRA yang saat ini dipakai + alamat lokal/emulator.
+  Server lain: pakai HTTPS (disarankan), atau tambahkan <domain> di sini.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">103.142.21.178</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

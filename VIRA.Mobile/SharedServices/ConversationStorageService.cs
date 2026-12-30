@@ -233,4 +233,34 @@ public class ConversationStorageService
             throw;
         }
     }
+
+    /// <summary>
+    /// TR-3: Delete conversations older than retentionDays (default 30 days).
+    /// Call this on app startup or periodically.
+    /// </summary>
+    public int DeleteOldConversations(int retentionDays = 30)
+    {
+        int deleted = 0;
+        try
+        {
+            var cutoff = new DateTimeOffset(DateTime.UtcNow.AddDays(-retentionDays)).ToUnixTimeMilliseconds();
+            var conversations = LoadAllConversations();
+
+            foreach (var conv in conversations)
+            {
+                if (conv.UpdatedAt < cutoff)
+                {
+                    DeleteConversation(conv.Id);
+                    deleted++;
+                }
+            }
+
+            Android.Util.Log.Info(TAG, $"Data retention cleanup: deleted {deleted} conversations older than {retentionDays} days");
+        }
+        catch (Exception ex)
+        {
+            Android.Util.Log.Error(TAG, $"Data retention cleanup failed: {ex.Message}");
+        }
+        return deleted;
+    }
 }

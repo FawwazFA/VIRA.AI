@@ -1,0 +1,53 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background -->
+  <rect width="512" height="512" rx="113" fill="url(#bg-gradient)"/>
+  
+  <!-- Orbital rings -->
+  <g opacity="0.3">
+    <circle cx="256" cy="256" r="140" stroke="url(#ring-gradient)" stroke-width="1" fill="none" stroke-dasharray="4 4"/>
+    <circle cx="256" cy="256" r="160" stroke="url(#ring-gradient)" stroke-width="0.75" fill="none" stroke-dasharray="3 3"/>
+  </g>
+
+  <!-- Orbital dots -->
+  <circle cx="256" cy="116" r="6" fill="#B794F6" opacity="0.8"/>
+  <circle cx="190" cy="170" r="5" fill="#A78BFA" opacity="0.7"/>
+  <circle cx="322" cy="170" r="5" fill="#60A5FA" opacity="0.7"/>
+  <circle cx="366" cy="256" r="5" fill="#60A5FA" opacity="0.7"/>
+  <circle cx="322" cy="342" r="5" fill="#34D399" opacity="0.7"/>
+  <circle cx="190" cy="342" r="5" fill="#A78BFA" opacity="0.7"/>
+
+  <!-- Main V letter -->
+  <defs>
+    <linearGradient id="v-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="50%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+    
+    <linearGradient id="bg-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2D3250"/>
+      <stop offset="100%" stop-color="#1A1F3A"/>
+    </linearGradient>
+
+    <linearGradient id="ring-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- V shape with glow -->
+  <g filter="url(#glow)">
+    <path d="M 170 160 L 256 340 L 342 160" stroke="url(#v-gradient)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+
+  <!-- Inner glow -->
+  <path d="M 170 160 L 256 340 L 342 160" stroke="white" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.3"/>
+</svg>

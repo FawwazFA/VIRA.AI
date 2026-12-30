@@ -7,11 +7,52 @@ namespace VIRA.Mobile.SharedServices;
 /// </summary>
 public class TaskManager
 {
+    /// <summary>Satu daftar tugas bersama untuk seluruh app (chat, suara, service latar belakang).</summary>
+    public static TaskManager Shared { get; } = new();
+
     private readonly List<ViraTask> _tasks;
+    private readonly object _lock = new();
+    private string? _path;
+
+    /// <summary>Dipicu setelah tugas ditambah (untuk menjadwalkan pengingat).</summary>
+    public event Action<ViraTask>? Added;
+    /// <summary>Dipicu setelah tugas selesai/dihapus (untuk membatalkan pengingat).</summary>
+    public event Action<ViraTask>? Removed;
 
     public TaskManager()
     {
         _tasks = new List<ViraTask>();
+    }
+
+    /// <summary>Muat dari berkas dan simpan otomatis setiap perubahan. Idempoten.</summary>
+    public void UsePath(string path)
+    {
+        lock (_lock)
+        {
+            if (_path == path) return;
+            _path = path;
+            try
+            {
+                if (File.Exists(path))
+                {
+                    var loaded = System.Text.Json.JsonSerializer.Deserialize<List<ViraTask>>(File.ReadAllText(path));
+                    if (loaded != null) { _tasks.Clear(); _tasks.AddRange(loaded.Where(t => !string.IsNullOrWhiteSpace(t.Title))); }
+                }
+            }
+            catch { /* berkas rusak: mulai kosong, jangan crash */ }
+        }
+    }
+
+    private void Save()
+    {
+        if (_path == null) return;
+        try
+        {
+            var tmp = _path + ".tmp";
+            File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(_tasks));
+            File.Move(tmp, _path, overwrite: true);
+        }
+        catch { /* gagal simpan tidak boleh mematikan perintah pengguna */ }
     }
 
     /// <summary>
@@ -20,7 +61,8 @@ public class TaskManager
     public ViraTask AddTask(string title, TaskPriority priority = TaskPriority.MEDIUM, DateTime? dueDate = null)
     {
         var task = new ViraTask(title, priority, dueDate);
-        _tasks.Add(task);
+        lock (_lock) { _tasks.Add(task); Save(); }
+        try { Added?.Invoke(task); } catch { }
         return task;
     }
 
@@ -29,7 +71,7 @@ public class TaskManager
     /// </summary>
     public List<ViraTask> GetAllTasks()
     {
-        return _tasks.OrderByDescending(t => t.Priority)
+        return Snapshot().OrderByDescending(t => t.Priority)
                      .ThenBy(t => t.DueDate)
                      .ThenByDescending(t => t.CreatedAt)
                      .ToList();
@@ -40,7 +82,7 @@ public class TaskManager
     /// </summary>
     public List<ViraTask> GetActiveTasks()
     {
-        return _tasks.Where(t => !t.IsCompleted)
+        return Snapshot().Where(t => !t.IsCompleted)
                      .OrderByDescending(t => t.Priority)
                      .ThenBy(t => t.DueDate)
                      .ThenByDescending(t => t.CreatedAt)
@@ -52,7 +94,7 @@ public class TaskManager
     /// </summary>
     public List<ViraTask> GetCompletedTasks()
     {
-        return _tasks.Where(t => t.IsCompleted)
+        return Snapshot().Where(t => t.IsCompleted)
                      .OrderByDescending(t => t.CompletedAt)
                      .ToList();
     }
@@ -62,14 +104,17 @@ public class TaskManager
     /// </summary>
     public bool CompleteTask(string taskId)
     {
-        var task = _tasks.FirstOrDefault(t => t.Id == taskId);
-        if (task != null && !task.IsCompleted)
+        ViraTask? task;
+        lock (_lock)
         {
+            task = _tasks.FirstOrDefault(t => t.Id == taskId);
+            if (task == null || task.IsCompleted) return false;
             task.IsCompleted = true;
             task.CompletedAt = DateTime.Now;
-            return true;
+            Save();
         }
-        return false;
+        try { Removed?.Invoke(task); } catch { }
+        return true;
     }
 
     /// <summary>
@@ -77,17 +122,19 @@ public class TaskManager
     /// </summary>
     public ViraTask? CompleteTaskByTitle(string title)
     {
-        var task = _tasks.FirstOrDefault(t => 
-            !t.IsCompleted && 
-            t.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
-        
-        if (task != null)
+        ViraTask? task;
+        lock (_lock)
         {
+            task = _tasks.FirstOrDefault(t =>
+                !t.IsCompleted &&
+                t.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
+            if (task == null) return null;
             task.IsCompleted = true;
             task.CompletedAt = DateTime.Now;
-            return task;
+            Save();
         }
-        return null;
+        try { Removed?.Invoke(task); } catch { }
+        return task;
     }
 
     /// <summary>
@@ -95,13 +142,16 @@ public class TaskManager
     /// </summary>
     public bool DeleteTask(string taskId)
     {
-        var task = _tasks.FirstOrDefault(t => t.Id == taskId);
-        if (task != null)
+        ViraTask? task;
+        lock (_lock)
         {
+            task = _tasks.FirstOrDefault(t => t.Id == taskId);
+            if (task == null) return false;
             _tasks.Remove(task);
-            return true;
+            Save();
         }
-        return false;
+        try { Removed?.Invoke(task); } catch { }
+        return true;
     }
 
     /// <summary>
@@ -109,15 +159,17 @@ public class TaskManager
     /// </summary>
     public ViraTask? DeleteTaskByTitle(string title)
     {
-        var task = _tasks.FirstOrDefault(t => 
-            t.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
-        
-        if (task != null)
+        ViraTask? task;
+        lock (_lock)
         {
+            task = _tasks.FirstOrDefault(t =>
+                t.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
+            if (task == null) return null;
             _tasks.Remove(task);
-            return task;
+            Save();
         }
-        return null;
+        try { Removed?.Invoke(task); } catch { }
+        return task;
     }
 
     /// <summary>
@@ -125,7 +177,7 @@ public class TaskManager
     /// </summary>
     public int GetTaskCount()
     {
-        return _tasks.Count;
+        lock (_lock) return _tasks.Count;
     }
 
     /// <summary>
@@ -133,7 +185,7 @@ public class TaskManager
     /// </summary>
     public int GetActiveTaskCount()
     {
-        return _tasks.Count(t => !t.IsCompleted);
+        lock (_lock) return _tasks.Count(t => !t.IsCompleted);
     }
 
     /// <summary>
@@ -141,6 +193,10 @@ public class TaskManager
     /// </summary>
     public void ClearAllTasks()
     {
-        _tasks.Clear();
+        List<ViraTask> old;
+        lock (_lock) { old = _tasks.ToList(); _tasks.Clear(); Save(); }
+        foreach (var t in old) { try { Removed?.Invoke(t); } catch { } }
     }
+
+    private List<ViraTask> Snapshot() { lock (_lock) return _tasks.ToList(); }
 }

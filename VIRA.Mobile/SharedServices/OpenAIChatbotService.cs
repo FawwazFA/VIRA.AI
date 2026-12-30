@@ -72,7 +72,7 @@ public class OpenAIChatbotService : IGeminiService
         Android.Util.Log.Info("VIRA_OpenAI", "API Key is set, building request...");
         #endif
         
-        var systemPrompt = GetSystemPrompt();
+        var systemPrompt = GetSystemPrompt() + ViraModeService.Instance.PromptAddon() + HealthService.Instance.ContextFor(userMessage) + StravaService.Instance.ContextFor(userMessage);
         var messages = BuildMessages(systemPrompt, conversationHistory, userMessage);
 
         var requestBody = new
@@ -311,117 +311,5 @@ Jika pengguna menanyakan cuaca, jadwal, berita, atau lalu lintas, berikan respon
         Android.Util.Log.Info("VIRA_OpenAI", "Detected: Text (default)");
         #endif
         return MessageType.Text;
-    }
-
-    private async Task<WeatherData?> ParseWeatherDataAsync(string text)
-    {
-        var realWeather = await _weatherService.GetWeatherAsync("Surabaya");
-        var forecast = await _weatherService.GetForecastAsync("Surabaya");
-        
-        if (realWeather != null)
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_OpenAI", "Using real weather data from OpenWeatherMap");
-            #endif
-            return new WeatherData
-            {
-                City = realWeather.City,
-                Temp = realWeather.Temp,
-                Condition = realWeather.Condition,
-                Humidity = realWeather.Humidity,
-                UV = "Moderate",
-                Tomorrow = forecast != null ? $"{forecast.Condition} {forecast.Temp}" : "Data tidak tersedia"
-            };
-        }
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_OpenAI", "Using mock weather data");
-        #endif
-        return new WeatherData
-        {
-            City = "Surabaya",
-            Temp = "32°C",
-            Condition = "Cerah Berawan ⛅",
-            Humidity = "74%",
-            UV = "7 (Tinggi)",
-            Tomorrow = "Hujan diprediksi sore hari 🌧"
-        };
-    }
-
-    private List<ScheduleItem>? ParseScheduleData(string text)
-    {
-        return new List<ScheduleItem>
-        {
-            new() { Time = "10:00", Title = "Meeting Tim", Location = "Zoom", Color = "#256AF4" },
-            new() { Time = "14:00", Title = "Review Proyek", Location = "Kantor Lt. 3", Color = "#A855F7" }
-        };
-    }
-
-    private async Task<List<NewsItem>?> ParseNewsDataAsync(string text)
-    {
-        var realNews = await _newsService.GetTopHeadlinesAsync("id", 3);
-        
-        if (realNews != null && realNews.Count > 0)
-        {
-            #if __ANDROID__
-            Android.Util.Log.Info("VIRA_OpenAI", $"Using real news data from NewsAPI ({realNews.Count} articles)");
-            #endif
-            return realNews.Select(article => new NewsItem
-            {
-                Category = article.Category,
-                Title = article.Title
-            }).ToList();
-        }
-        
-        #if __ANDROID__
-        Android.Util.Log.Info("VIRA_OpenAI", "Using mock news data");
-        #endif
-        return new List<NewsItem>
-        {
-            new() { Category = "🤖 Teknologi", Title = "AI terbaru dari Google diluncurkan" },
-            new() { Category = "📈 Bisnis", Title = "Pasar saham menguat hari ini" }
-        };
-    }
-
-    private List<TrafficRoute>? ParseTrafficData(string text)
-    {
-        return new List<TrafficRoute>
-        {
-            new() { Route = "Rumah → Kantor", ETA = "32 menit", Status = "Lancar", Color = "#22C55E" },
-            new() { Route = "Via Tol", ETA = "25 menit", Status = "Direkomendasikan", Color = "#22C55E" }
-        };
-    }
-    
-    private List<ReminderItem>? ParseReminderData(string text)
-    {
-        return new List<ReminderItem>
-        {
-            new() { Time = "09:00", Title = "Meeting dengan Tim Marketing", IsCompleted = false },
-            new() { Time = "14:00", Title = "Review Proyek Website", IsCompleted = false },
-            new() { Time = "16:30", Title = "Panggilan dengan Client", IsCompleted = true }
-        };
-    }
-    
-    private CoffeeOrder? ParseCoffeeData(string text)
-    {
-        return new CoffeeOrder
-        {
-            Type = "Caramel Macchiato",
-            Size = "Grande",
-            Location = "Starbucks Tunjungan Plaza",
-            ETA = "15 menit",
-            Price = "Rp 45.000"
-        };
-    }
-    
-    private MusicInfo? ParseMusicData(string text)
-    {
-        return new MusicInfo
-        {
-            Playlist = "Focus & Productivity",
-            CurrentSong = "Lofi Hip Hop Beat",
-            Artist = "ChilledCow",
-            TotalSongs = 42
-        };
     }
 }
